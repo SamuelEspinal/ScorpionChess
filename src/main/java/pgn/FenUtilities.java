@@ -1,212 +1,121 @@
-/* package pgn;
+package pgn;
 
 import engine.Alliance;
 import engine.board.Board;
-import engine.board.Board.Builder;
 import engine.board.BoardUtils;
-import engine.pieces.Bishop;
-import engine.pieces.King;
-import engine.pieces.Knight;
-import engine.pieces.Pawn;
-import engine.pieces.Queen;
-import engine.pieces.Rook;
+import engine.board.PositionKey;
+import engine.pieces.*;
 
-import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 
-public class FenUtilities {
+public final class FenUtilities {
+    public static final String START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    private FenUtilities() {}
 
-    private FenUtilities() {
-        throw new RuntimeException("Not Instantiable!");
-    }
-
-    public static Board createGameFromFEN(final String fenString) {
-        return parseFEN(fenString);
-    }
-
-    public static String createFENFromGame(final Board board) {
-        return calculateBoardText(board) + " " +
-               calculateCurrentPlayerText(board) + " " +
-               calculateCastleText(board) + " " +
-               calculateEnPassantSquare(board) + " " +
-               "0 1";
-    }
-
-    public static void saveFENToFile(final File fenFile, final Board board) {
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(fenFile))) {
-            String fenString = createFENFromGame(board);
-            writer.write(fenString);
-            writer.newLine(); // Add a new line after the FEN string
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
-    private static Board parseFEN(final String fenString) {
-        final String[] fenPartitions = fenString.trim().split(" ");
-        final Builder builder = new Builder();
-        final boolean whiteKingSideCastle = whiteKingSideCastle(fenPartitions[2]);
-        final boolean whiteQueenSideCastle = whiteQueenSideCastle(fenPartitions[2]);
-        final boolean blackKingSideCastle = blackKingSideCastle(fenPartitions[2]);
-        final boolean blackQueenSideCastle = blackQueenSideCastle(fenPartitions[2]);
-        final String gameConfiguration = fenPartitions[0];
-        final char[] boardTiles = gameConfiguration.replaceAll("/", "")
-                .replaceAll("8", "--------")
-                .replaceAll("7", "-------")
-                .replaceAll("6", "------")
-                .replaceAll("5", "-----")
-                .replaceAll("4", "----")
-                .replaceAll("3", "---")
-                .replaceAll("2", "--")
-                .replaceAll("1", "-")
-                .toCharArray();
-        int i = 0;
-        while (i < boardTiles.length) {
-            switch (boardTiles[i]) {
-                case 'r':
-                    builder.setPiece(new Rook(Alliance.BLACK, i));
-                    i++;
-                    break;
-                case 'n':
-                    builder.setPiece(new Knight(Alliance.BLACK, i));
-                    i++;
-                    break;
-                case 'b':
-                    builder.setPiece(new Bishop(Alliance.BLACK, i));
-                    i++;
-                    break;
-                case 'q':
-                    builder.setPiece(new Queen(Alliance.BLACK, i));
-                    i++;
-                    break;
-                case 'k':
-                    final boolean isCastled = !blackKingSideCastle && !blackQueenSideCastle;
-                    builder.setPiece(new King(Alliance.BLACK, i, blackKingSideCastle, blackQueenSideCastle));
-                    i++;
-                    break;
-                case 'p':
-                    builder.setPiece(new Pawn(Alliance.BLACK, i));
-                    i++;
-                    break;
-                case 'R':
-                    builder.setPiece(new Rook(Alliance.WHITE, i));
-                    i++;
-                    break;
-                case 'N':
-                    builder.setPiece(new Knight(Alliance.WHITE, i));
-                    i++;
-                    break;
-                case 'B':
-                    builder.setPiece(new Bishop(Alliance.WHITE, i));
-                    i++;
-                    break;
-                case 'Q':
-                    builder.setPiece(new Queen(Alliance.WHITE, i));
-                    i++;
-                    break;
-                case 'K':
-                    builder.setPiece(new King(Alliance.WHITE, i, whiteKingSideCastle, whiteQueenSideCastle));
-                    i++;
-                    break;
-                case 'P':
-                    builder.setPiece(new Pawn(Alliance.WHITE, i));
-                    i++;
-                    break;
-                case '-':
-                    i++;
-                    break;
-                default:
-                    throw new RuntimeException("Invalid FEN String " +gameConfiguration);
+    public static Board createGameFromFEN(String text) {
+        Objects.requireNonNull(text, "FEN");
+        String[] fields = text.trim().split("\\s+");
+        if (fields.length != 6) throw invalid("Expected all six fields");
+        if (!fields[1].matches("[wb]")) throw invalid("Side must be w or b");
+        String rights = fields[2];
+        if (!rights.equals("-") && (!rights.matches("[KQkq]+")
+                || rights.chars().distinct().count() != rights.length())) throw invalid("Invalid castling rights");
+        int half = counter(fields[4], 0);
+        int full = counter(fields[5], 1);
+        Alliance side = fields[1].equals("w") ? Alliance.WHITE : Alliance.BLACK;
+        String[] ranks = fields[0].split("/", -1);
+        if (ranks.length != 8) throw invalid("Expected eight ranks");
+        Map<Integer, Piece> pieces = new HashMap<>();
+        int whiteKings = 0, blackKings = 0;
+        for (int rank = 0; rank < 8; rank++) {
+            int file = 0;
+            for (char symbol : ranks[rank].toCharArray()) {
+                if (symbol >= '1' && symbol <= '8') { file += symbol - '0'; }
+                else {
+                    if (file >= 8) throw invalid("Rank exceeds eight squares");
+                    Alliance colour = Character.isUpperCase(symbol) ? Alliance.WHITE : Alliance.BLACK;
+                    int square = rank * 8 + file++;
+                    boolean ks = rights.contains(colour.isWhite() ? "K" : "k");
+                    boolean qs = rights.contains(colour.isWhite() ? "Q" : "q");
+                    boolean rookFirst = colour.isWhite()
+                            ? (square == 63 && ks) || (square == 56 && qs)
+                            : (square == 7 && ks) || (square == 0 && qs);
+                    Piece piece = switch (Character.toLowerCase(symbol)) {
+                        case 'k' -> new King(colour, square, ks || qs, false, ks, qs);
+                        case 'q' -> new Queen(colour, square);
+                        case 'r' -> new Rook(colour, square, rookFirst);
+                        case 'b' -> new Bishop(colour, square);
+                        case 'n' -> new Knight(colour, square);
+                        case 'p' -> {
+                            if (rank == 0 || rank == 7) throw invalid("Pawn on promotion rank");
+                            yield new Pawn(colour, square, rank == (colour.isWhite() ? 6 : 1));
+                        }
+                        default -> throw invalid("Unknown piece: " + symbol);
+                    };
+                    if (piece instanceof King) {
+                        if (colour.isWhite()) whiteKings++; else blackKings++;
+                    }
+                    pieces.put(square, piece);
+                }
+                if (file > 8) throw invalid("Rank exceeds eight squares");
             }
+            if (file != 8) throw invalid("Each rank must cover eight squares");
         }
-        builder.setMoveMaker(moveMaker(fenPartitions[1]));
-        return builder.build();
-    }
-
-    private static Alliance moveMaker(final String moveMakerString) {
-        if(moveMakerString.equals("w")) {
-            return Alliance.WHITE;
-        } else if(moveMakerString.equals("b")) {
-            return Alliance.BLACK;
+        if (whiteKings != 1 || blackKings != 1) throw invalid("Expected one king of each colour");
+        Board.Builder builder = new Board.Builder().setMoveMaker(side).setClocks(half, full);
+        pieces.values().forEach(builder::setPiece);
+        if (!fields[3].equals("-")) {
+            if (!fields[3].matches("[a-h][36]")
+                    || fields[3].charAt(1) != (side.isWhite() ? '6' : '3')) throw invalid("Invalid en-passant target");
+            int target = BoardUtils.INSTANCE.getCoordinateAtPosition(fields[3]);
+            Piece pawn = pieces.get(target + (side.isWhite() ? 8 : -8));
+            if (pieces.containsKey(target) || pieces.containsKey(target + (side.isWhite() ? -8 : 8))
+                    || !(pawn instanceof Pawn) || pawn.getPieceAlliance() == side || half != 0) {
+                throw invalid("En-passant target does not describe a double pawn move");
+            }
+            builder.setEnPassantPawn((Pawn) pawn);
         }
-        throw new RuntimeException("Invalid FEN String " +moveMakerString);
+        Board board = builder.build();
+        if (!board.getCastlingRights().equals(canonicalRights(rights))) throw invalid("Castling king/rook missing or misplaced");
+        if (board.currentPlayer().getOpponent().isInCheck()) throw invalid("Side that just moved remains in check");
+        return board;
     }
 
-    private static boolean whiteKingSideCastle(final String fenCastleString) {
-        return fenCastleString.contains("K");
+    public static String createFENFromGame(Board board) {
+        return PositionKey.placement(board) + " " + (board.currentPlayer().getAlliance().isWhite() ? "w" : "b")
+                + " " + board.getCastlingRights() + " " + PositionKey.enPassantTarget(board)
+                + " " + board.getHalfMoveClock() + " " + board.getFullMoveNumber();
     }
 
-    private static boolean whiteQueenSideCastle(final String fenCastleString) {
-        return fenCastleString.contains("Q");
+    public static Board readFENFile(File file) throws IOException {
+        return createGameFromFEN(Files.readString(file.toPath()));
     }
 
-    private static boolean blackKingSideCastle(final String fenCastleString) {
-        return fenCastleString.contains("k");
+    public static void saveFENToFile(File file, Board board) throws IOException {
+        GameFiles.writeText(file.toPath(), createFENFromGame(board) + System.lineSeparator());
     }
 
-    private static boolean blackQueenSideCastle(final String fenCastleString) {
-        return fenCastleString.contains("q");
+    private static String canonicalRights(String rights) {
+        StringBuilder text = new StringBuilder();
+        for (char c : "KQkq".toCharArray()) if (rights.indexOf(c) >= 0) text.append(c);
+        return text.isEmpty() ? "-" : text.toString();
     }
 
-    private static String calculateCastleText(final Board board) {
-        final StringBuilder builder = new StringBuilder();
-        if(board.whitePlayer().isKingSideCastleCapable()) {
-            builder.append("K");
-        }
-        if(board.whitePlayer().isQueenSideCastleCapable()) {
-            builder.append("Q");
-        }
-        if(board.blackPlayer().isKingSideCastleCapable()) {
-            builder.append("k");
-        }
-        if(board.blackPlayer().isQueenSideCastleCapable()) {
-            builder.append("q");
-        }
-        final String result = builder.toString();
-
-        return result.isEmpty() ? "-" : result;
+    private static int counter(String value, int minimum) {
+        try {
+            if (!value.matches("[0-9]+")) throw invalid("Invalid move counter");
+            int counter = Integer.parseInt(value);
+            if (counter < minimum || counter == Integer.MAX_VALUE) throw invalid("Move counter out of range");
+            return counter;
+        } catch (NumberFormatException error) { throw invalid("Move counter out of range"); }
     }
 
-    private static String calculateEnPassantSquare(final Board board) {
-        final Pawn enPassantPawn = board.getEnPassantPawn();
-        if(enPassantPawn != null) {
-            return BoardUtils.INSTANCE.getPositionAtCoordinate(enPassantPawn.getPiecePosition() +
-                    (8) * enPassantPawn.getPieceAlliance().getOppositeDirection());
-        }
-        return "-";
+    private static IllegalArgumentException invalid(String message) {
+        return new IllegalArgumentException("Invalid FEN: " + message);
     }
-
-    private static String calculateBoardText(final Board board) {
-        final StringBuilder builder = new StringBuilder();
-        for (int i = 0; i < BoardUtils.NUM_TILES; i++) {
-            final String tileText = board.getPiece(i) == null ? "-" :
-                    board.getPiece(i).getPieceAlliance().isWhite() ? board.getPiece(i).toString() :
-                    board.getPiece(i).toString().toLowerCase();
-            builder.append(tileText);
-        }
-        builder.insert(8, "/");
-        builder.insert(17, "/");
-        builder.insert(26, "/");
-        builder.insert(35, "/");
-        builder.insert(44, "/");
-        builder.insert(53, "/");
-        builder.insert(62, "/");
-        return builder.toString()
-                .replaceAll("--------", "8")
-                .replaceAll("-------", "7")
-                .replaceAll("------", "6")
-                .replaceAll("-----", "5")
-                .replaceAll("----", "4")
-                .replaceAll("---", "3")
-                .replaceAll("--", "2")
-                .replaceAll("-", "1");
-    }
-
-    private static String calculateCurrentPlayerText(final Board board) {
-        return board.currentPlayer().toString().substring(0, 1).toLowerCase();
-    }
-
 }
- */

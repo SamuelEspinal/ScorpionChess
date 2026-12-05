@@ -3,6 +3,7 @@ package engine.Player.ai;
 import engine.Player.Player;
 import engine.Player.ai.KingSafetyAnalyzer.KingDistance;
 import engine.board.Board;
+import engine.board.GameResult;
 import engine.pieces.Piece;
 import static engine.pieces.Piece.PieceType.BISHOP;
 
@@ -39,16 +40,15 @@ public final class StandardBoardEvaluator
 
     @Override
     public int evaluate(final Board board, final int depth) {
-        final Player currentPlayer = board.currentPlayer();
-
-        if (currentPlayer.isInCheckMate()) {
+        final GameResult result = GameResult.forBoard(board);
+        if (result.reason() == GameResult.Reason.CHECKMATE) {
             final int remainingDepth = Math.min(Math.max(depth, 0), 1_000);
             final int mateScore = MATE_SCORE + remainingDepth;
 
-            return currentPlayer.getAlliance().isWhite() ? -mateScore : mateScore;
+            return result.winner().isWhite() ? mateScore : -mateScore;
         }
 
-        if (currentPlayer.isInStaleMate()) {
+        if (result.isDraw()) {
             return 0;
         }
 

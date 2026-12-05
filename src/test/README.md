@@ -21,6 +21,8 @@ Use `mvn -o test` when Maven dependencies/plugins are already cached. The Maven 
 | TestGameSession | Transactional move/history updates; immutable history snapshots; repeated-move undo; reset roots; stale/duplicate/foreign-session results; settings invalidation; cancelled/stale promotion tokens; Swing-independent PGN export |
 | TestGameController | Exclusive search ownership, late/duplicate/reentrant callbacks, captured settings, reset/undo/configure cancellation, rejected results, AI turn chaining, notification order/deduplication, and promotion cancellation/invalidation |
 | TestPerftRegression | Six canonical reference fixtures at bounded depths, including castling, pins, promotions, checks, and en passant |
+| TestFenUtilities | Six-field round trips, malformed FEN rejection, exact counter updates/restoration, rights/en-passant metadata, safe file replacement and non-destructive failed import |
+| TestDrawRules | Current-position 50-move/3-fold claims versus automatic 75-move/5-fold draws; mate precedence, conservative insufficient material, repetition identity, undo/reset |
 
 `testsupport.ChessFixtures` loads explicit valid FEN fixtures into the object engine independently of the disabled production FEN codec. It intentionally does not represent FEN clocks, which the object model does not yet store.
 
@@ -45,4 +47,4 @@ The current Table constructor still creates a visible singleton JFrame. Session 
 
 Do not bypass construction with Unsafe, test source text instead of behavior, or introduce sleep-based GUI tests to claim native window coverage.
 
-Full PGN round trips, six-field production FEN, draw counters/repetition, and bitboard parity remain roadmap work. Add their acceptance tests with those implementations.
+Six-field FEN and draw counters/repetition now have tests. Material detection is conservative; intended-next-move claim UI and arbitrary locked dead-position solving remain outside this scope. Full PGN round trips and bitboard parity remain roadmap work.

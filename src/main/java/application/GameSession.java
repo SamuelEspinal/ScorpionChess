@@ -3,6 +3,8 @@ package application;
 import engine.Player.MoveTransition;
 import engine.board.Board;
 import engine.board.Move;
+import engine.board.GameResult;
+import engine.board.PositionKey;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +19,7 @@ public final class GameSession {
     private Board board;
     private final List<Move> moves = new ArrayList<>();
     private long revision;
+    private GameResult claimedResult;
 
     public GameSession(Board startingBoard) {
         this.startingBoard = Objects.requireNonNull(startingBoard, "startingBoard");
@@ -35,6 +38,20 @@ public final class GameSession {
         return revision;
     }
 
+    public GameResult getResult() {
+        return claimedResult != null ? claimedResult : GameResult.forBoard(board);
+    }
+
+    public boolean claimDraw() {
+        if (getResult().isTerminal()) return false;
+        GameResult.Reason reason = board.getHalfMoveClock() >= 100 ? GameResult.Reason.FIFTY_MOVE_CLAIM
+                : PositionKey.occurrences(board) >= 3 ? GameResult.Reason.THREEFOLD_CLAIM : null;
+        if (reason == null) return false;
+        claimedResult = new GameResult(reason, null);
+        revision++;
+        return true;
+    }
+
     public Snapshot snapshot() {
         return new Snapshot(this, board, revision);
     }
@@ -45,6 +62,9 @@ public final class GameSession {
     }
 
     public MoveTransition applyMove(Move move) {
+        if (getResult().isTerminal()) {
+            return new MoveTransition(board, board, move, Move.MoveStatus.ILLEGAL_MOVE);
+        }
         MoveTransition transition = board.currentPlayer().makeMove(move);
         if (transition.getMoveStatus().isDone()) {
             moves.add(move);
@@ -66,6 +86,7 @@ public final class GameSession {
         if (moves.isEmpty()) return false;
         Move lastMove = moves.remove(moves.size() - 1);
         board = lastMove.getBoard();
+        claimedResult = null;
         revision++;
         return true;
     }
@@ -79,6 +100,7 @@ public final class GameSession {
         this.startingBoard = replacement;
         this.board = replacement;
         moves.clear();
+        claimedResult = null;
         revision++;
     }
 

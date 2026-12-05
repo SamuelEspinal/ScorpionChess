@@ -103,7 +103,9 @@ public class Table {
                     @Override
                     public void onGameOver(GameController.Outcome outcome, engine.Alliance side) {
                         JOptionPane.showMessageDialog(gameFrame,
-                                "Game Over: " + side + " is in "
+                                outcome == GameController.Outcome.DRAW
+                                        ? "Draw: " + session.getResult().reason().toString().replace('_', ' ')
+                                        : "Game Over: " + side + " is in "
                                         + (outcome == GameController.Outcome.CHECKMATE ? "checkmate!" : "stalemate!"),
                                 "Game Over", JOptionPane.INFORMATION_MESSAGE);
                     }
@@ -210,12 +212,38 @@ public class Table {
         });
         //filesMenu.add(openPGN);
 
-        final JMenuItem openFEN = new JMenuItem("Load FEN — Coming Soon", KeyEvent.VK_F);
-        openFEN.setEnabled(false);
+        final JMenuItem openFEN = new JMenuItem("Load FEN File", KeyEvent.VK_F);
+        openFEN.addActionListener(e -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("FEN files", "fen"));
+            if (chooser.showOpenDialog(gameFrame) == JFileChooser.APPROVE_OPTION) {
+                try {
+                    controller.loadFen(java.nio.file.Files.readString(chooser.getSelectedFile().toPath()));
+                } catch (IOException | IllegalArgumentException error) {
+                    showFileError("load FEN", error);
+                }
+            }
+        });
         filesMenu.add(openFEN);
 
-        final JMenuItem saveToFEN = new JMenuItem("Export FEN — Coming Soon", KeyEvent.VK_S);
-        saveToFEN.setEnabled(false);
+        final JMenuItem pasteFEN = new JMenuItem("Paste FEN");
+        pasteFEN.addActionListener(e -> {
+            String text = JOptionPane.showInputDialog(gameFrame, "Input FEN");
+            if (text != null) {
+                try { controller.loadFen(text); }
+                catch (IllegalArgumentException error) { showFileError("load FEN", error); }
+            }
+        });
+        filesMenu.add(pasteFEN);
+
+        final JMenuItem saveToFEN = new JMenuItem("Export FEN", KeyEvent.VK_S);
+        saveToFEN.addActionListener(e -> {
+            File file = chooseSaveFile("fen");
+            if (file != null) {
+                try { pgn.FenUtilities.saveFENToFile(file, getGameBoard()); }
+                catch (IOException error) { showFileError("save FEN", error); }
+            }
+        });
         filesMenu.add(saveToFEN);
 
         final JMenuItem saveToPGN = new JMenuItem("Save Game", KeyEvent.VK_S);
@@ -248,6 +276,25 @@ public class Table {
         return filesMenu;
     }
 
+    private File chooseSaveFile(String extension) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                extension.toUpperCase(Locale.ROOT) + " files", extension));
+        if (chooser.showSaveDialog(gameFrame) != JFileChooser.APPROVE_OPTION) return null;
+        File file = chooser.getSelectedFile();
+        if (!file.getName().toLowerCase(Locale.ROOT).endsWith("." + extension)) {
+            file = new File(file.getPath() + "." + extension);
+        }
+        if (file.exists() && JOptionPane.showConfirmDialog(gameFrame, "Replace " + file.getName() + "?",
+                "Overwrite file", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return null;
+        return file;
+    }
+
+    private void showFileError(String operation, Exception error) {
+        JOptionPane.showMessageDialog(gameFrame, "Unable to " + operation + ": " + error.getMessage(),
+                "File Error", JOptionPane.ERROR_MESSAGE);
+    }
+
     private JMenu createOptionsMenu() {
 
         final JMenu optionsMenu = new JMenu("Options");
@@ -256,6 +303,14 @@ public class Table {
         final JMenuItem resetMenuItem = new JMenuItem("New Game", KeyEvent.VK_P);
         resetMenuItem.addActionListener(e -> resetGame());
         optionsMenu.add(resetMenuItem);
+
+        JMenuItem claimDraw = new JMenuItem("Claim Draw");
+        claimDraw.addActionListener(e -> {
+            if (!controller.claimDraw()) {
+                JOptionPane.showMessageDialog(gameFrame, "No draw can be claimed in the current position.");
+            }
+        });
+        optionsMenu.add(claimDraw);
 
         final JMenuItem evaluateBoardMenuItem = new JMenuItem("Evaluate Board", KeyEvent.VK_E);
         evaluateBoardMenuItem.addActionListener(e -> System.out.println(StandardBoardEvaluator.get().evaluationDetails(getGameBoard(), gameSetup.getSearchDepth())));
@@ -568,7 +623,7 @@ public class Table {
                 public void mouseClicked(final MouseEvent event) {
 
                     if(Table.get().getGameSetup().isAIPlayer(Table.get().getGameBoard().currentPlayer()) ||
-                       BoardUtils.isEndGame(Table.get().getGameBoard())) {
+                       session.getResult().isTerminal()) {
                         return;
                     }
 

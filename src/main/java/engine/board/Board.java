@@ -26,6 +26,8 @@ public final class Board {
     private final Player currentPlayer;
     private final Pawn enPassantPawn;
     private final Move transitionMove;
+    private final int halfMoveClock;
+    private final int fullMoveNumber;
 
     private static final Board STANDARD_BOARD = createStandardBoardImpl();
 
@@ -40,6 +42,14 @@ public final class Board {
         this.blackPlayer = new BlackPlayer(this, whiteStandardMoves, blackStandardMoves);
         this.currentPlayer = builder.nextMoveMaker.choosePlayerByAlliance(this.whitePlayer, this.blackPlayer);
         this.transitionMove = builder.transitionMove != null ? builder.transitionMove : MoveFactory.getNullMove();
+        Board previous = this.transitionMove == MoveFactory.getNullMove() ? null : this.transitionMove.getBoard();
+        this.halfMoveClock = builder.halfMoveClock != null ? builder.halfMoveClock
+                : previous == null ? 0 : this.transitionMove.isAttack()
+                || this.transitionMove.getMovedPiece().getPieceType() == Piece.PieceType.PAWN
+                ? 0 : Math.addExact(previous.halfMoveClock, 1);
+        this.fullMoveNumber = builder.fullMoveNumber != null ? builder.fullMoveNumber
+                : previous == null ? 1 : Math.addExact(previous.fullMoveNumber,
+                previous.currentPlayer().getAlliance().isBlack() ? 1 : 0);
     }
 
     @Override
@@ -103,6 +113,27 @@ public final class Board {
 
     public Move getTransitionMove() {
         return this.transitionMove;
+    }
+
+    public int getHalfMoveClock() { return halfMoveClock; }
+    public int getFullMoveNumber() { return fullMoveNumber; }
+
+    public String getCastlingRights() {
+        StringBuilder rights = new StringBuilder();
+        if (castleRight(Alliance.WHITE, true)) rights.append('K');
+        if (castleRight(Alliance.WHITE, false)) rights.append('Q');
+        if (castleRight(Alliance.BLACK, true)) rights.append('k');
+        if (castleRight(Alliance.BLACK, false)) rights.append('q');
+        return rights.isEmpty() ? "-" : rights.toString();
+    }
+
+    private boolean castleRight(Alliance side, boolean kingside) {
+        int home = side.isWhite() ? 60 : 4;
+        Piece king = getPiece(home);
+        Piece rook = getPiece(home + (kingside ? 3 : -4));
+        return king instanceof King k && k.getPieceAlliance() == side && k.isFirstMove()
+                && (kingside ? k.isKingSideCastleCapable() : k.isQueenSideCastleCapable())
+                && rook instanceof Rook && rook.getPieceAlliance() == side && rook.isFirstMove();
     }
 
     public static Board createStandardBoard() {
@@ -169,6 +200,8 @@ public final class Board {
         Alliance nextMoveMaker;
         Pawn enPassantPawn;
         Move transitionMove;
+        Integer halfMoveClock;
+        Integer fullMoveNumber;
 
         public Builder() {
             this.boardConfig = new HashMap<>(32, 1.0f);
@@ -196,6 +229,15 @@ public final class Board {
 
         public Board build() {
             return new Board(this);
+        }
+
+        public Builder setClocks(int halfMoveClock, int fullMoveNumber) {
+            if (halfMoveClock < 0 || fullMoveNumber < 1) {
+                throw new IllegalArgumentException("Invalid move counters");
+            }
+            this.halfMoveClock = halfMoveClock;
+            this.fullMoveNumber = fullMoveNumber;
+            return this;
         }
 
     }

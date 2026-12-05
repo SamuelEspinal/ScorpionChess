@@ -15,7 +15,8 @@ Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [arc
 5. Session extraction is implemented: `application.GameSession` is the sole owner of position, history and revision; Table routes moves, undo, reset and stale-result acceptance through it. Immutable history lists replace Table.MoveLog in panels/export.
 6. Session checkpoint `9e0bbfa` was committed and pushed to `feat/chess-bugfix-checkpoint` as requested, retaining the documentation exclusions.
 7. Continued with GameController extraction: search ownership, cancellation, turn advancement, promotion acceptance and terminal notification policies are outside Swing. Table supplies worker/dialog/listener adapters; legacy observer/AIThinkTank coordination is removed.
-8. All 237 tests pass with headless mode enabled, including 31 new controller checks and all 21 session checks; JAR packaging passes. The user requested a controller checkpoint commit/push, then a separate shared-result/position-metadata increment with its own tested commit/push. Thin native Swing wiring and build/CI work remain tracked below.
+8. Controller checkpoint `cbe890c` is committed/pushed. The next increment adds board counters, shared results, repetition identity, and working FEN load/paste/export with parse-before-reset and safe UTF-8 replacement. Full headless verification and JAR packaging pass; targeted FEN/draw regressions are included.
+9. The user additionally requested PGN import/export next, with another separate tested commit/push, and a detailed final explanation. Implement mainline SAN round trips, custom starting FEN, numbering, tags/results, validation and UI file actions; keep the documented file exclusions.
 
 Working arrangement: explain concrete edits in chat; the user normally changes application code. Direct edits are appropriate when explicitly requested. The user requested this progress document and previously authorized the castling alignment. Routine manual testing assignments are not part of the workflow.
 
@@ -70,6 +71,7 @@ Castling condition alignment preserves the existing attack-detection approach. G
 | Session refactor: `mvn -o verify` | 206 passed, zero failures/errors/skips; shaded JAR built | 21 new GameSession cases cover state/history commits, stale/duplicate/foreign tokens, reset/undo/settings, cancellation inputs and Swing-independent export. Log: `target/session-refactor-verification.log` |
 | Explicit headless session run | 21 passed, zero failures/errors/skips | `mvn -o -Dtest=TestGameSession -DargLine=-Djava.awt.headless=true test`; no JFrame or Table instance needed. Log: `target/session-headless-tests.log` |
 | Controller extraction: full headless verify | 237 passed, zero failures/errors/skips; shaded JAR built | `mvn -o -DargLine=-Djava.awt.headless=true verify`. Includes 31 controller checks using callback/chooser fakes. Log: `target/controller-verification.log` |
+| FEN/result-state increment: full headless verify | Passed, zero failures/errors/skips; shaded JAR built | Clock/reset/promotion/castling updates, six-field FEN round trips, malformed-input preservation, save replacement, material/75-move/5-fold automatic draws and current-position 50-move/3-fold claims. Log: `target/fen-verification.log` |
 
 The old promotion test now applies its third move through that move's actual current position, rather than the original board's player, and asserts the resulting pieces. The stale-move test separately verifies that the wrong-position call is rejected.
 
@@ -137,6 +139,8 @@ Evaluation features can be developed against the repaired object engine; bitboar
 - These are future opportunities, not completed or automatically authorized implementations.
 
 ## Keeping this tracker current
+
+FEN/result-state scope: FEN stores clocks, side, rights and en-passant target; it cannot reconstruct earlier repetition history. Position identity ignores unusable en-passant targets and clocks. Checkmate takes precedence over automatic draw thresholds. Material detection covers standard sufficient dead-material cases; it does not solve every possible locked dead position. The Claim Draw action currently claims on the existing position; intended-next-move claim UI remains future work. Native file chooser/dialog behavior is outside the headless tests.
 
 After each agreed change, record the implementation status, actual automated check results, and remaining verification. Add new defects to the coverage table and link them to the relevant phase. Keep the original audit as a historical snapshot. Update roadmap priorities explicitly if scope or dependencies change.
 

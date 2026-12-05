@@ -296,7 +296,8 @@ public class TestGameController {
                     assertTrue(rig.human("a7a8"));
                     assertEquals(type, rig.session.getBoard().getPiece(square("a8")).getPieceType());
                     assertEquals(1, rig.prompts);
-                    assertEquals(List.of("state"), rig.events);
+                    assertEquals(type == Piece.PieceType.BISHOP || type == Piece.PieceType.KNIGHT
+                            ? List.of("state", "DRAW") : List.of("state"), rig.events);
                 }));
     }
 

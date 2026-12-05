@@ -5,6 +5,7 @@ import engine.Player.MoveTransition;
 import engine.board.Board;
 import engine.board.BoardUtils;
 import engine.board.Move;
+import engine.board.GameResult;
 import engine.pieces.Piece;
 
 import java.util.Objects;
@@ -26,7 +27,7 @@ public final class GameController {
         }
     }
 
-    public enum Outcome { CHECKMATE, STALEMATE }
+    public enum Outcome { CHECKMATE, STALEMATE, DRAW }
 
     @FunctionalInterface
     public interface SearchJob {
@@ -70,6 +71,14 @@ public final class GameController {
         return active != null;
     }
 
+    public void loadFen(String text) {
+        reset(pgn.FenUtilities.createGameFromFEN(text));
+    }
+
+    public String exportFen() {
+        return pgn.FenUtilities.createFENFromGame(session.getBoard());
+    }
+
     public void start() {
         advanceTurn();
     }
@@ -108,9 +117,17 @@ public final class GameController {
         return changed;
     }
 
+    public boolean claimDraw() {
+        if (!session.claimDraw()) return false;
+        suspend();
+        listener.onStateChanged(null);
+        advanceTurn();
+        return true;
+    }
+
     public MoveTransition playHumanMove(int from, int to) {
         Board board = session.getBoard();
-        if (settings.isComputer(board.currentPlayer().getAlliance()) || BoardUtils.isEndGame(board)) {
+        if (settings.isComputer(board.currentPlayer().getAlliance()) || session.getResult().isTerminal()) {
             return rejected(null);
         }
         GameSession.Snapshot origin = session.snapshot();
@@ -136,8 +153,9 @@ public final class GameController {
 
     private void advanceTurn() {
         Board board = session.getBoard();
-        Outcome outcome = board.currentPlayer().isInCheckMate() ? Outcome.CHECKMATE
-                : board.currentPlayer().isInStaleMate() ? Outcome.STALEMATE : null;
+        GameResult result = session.getResult();
+        Outcome outcome = !result.isTerminal() ? null : result.reason() == GameResult.Reason.CHECKMATE
+                ? Outcome.CHECKMATE : result.reason() == GameResult.Reason.STALEMATE ? Outcome.STALEMATE : Outcome.DRAW;
         if (outcome != null) {
             if (announcedTerminalBoard != board) {
                 announcedTerminalBoard = board;

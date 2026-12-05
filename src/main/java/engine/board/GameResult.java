@@ -1,0 +1,48 @@
+package engine.board;
+
+import engine.Alliance;
+import engine.pieces.Piece;
+import java.util.List;
+
+public record GameResult(Reason reason, Alliance winner) {
+    public enum Reason {
+        ONGOING, CHECKMATE, STALEMATE, INSUFFICIENT_MATERIAL,
+        SEVENTY_FIVE_MOVE, FIVEFOLD_REPETITION, FIFTY_MOVE_CLAIM, THREEFOLD_CLAIM
+    }
+
+    public static GameResult ongoing() { return new GameResult(Reason.ONGOING, null); }
+    public boolean isTerminal() { return reason != Reason.ONGOING; }
+    public boolean isDraw() { return isTerminal() && winner == null; }
+    public String pgnToken() { return !isTerminal() ? "*" : winner == null ? "1/2-1/2" : winner.isWhite() ? "1-0" : "0-1"; }
+
+    public static GameResult forBoard(Board board) {
+        boolean hasMove = board.currentPlayer().getLegalMoves().stream()
+                .anyMatch(m -> board.currentPlayer().makeMove(m).getMoveStatus().isDone());
+        if (!hasMove) {
+            return board.currentPlayer().isInCheck()
+                    ? new GameResult(Reason.CHECKMATE, board.currentPlayer().getOpponent().getAlliance())
+                    : new GameResult(Reason.STALEMATE, null);
+        }
+        if (insufficientMaterial(board)) return new GameResult(Reason.INSUFFICIENT_MATERIAL, null);
+        if (board.getHalfMoveClock() >= 150) return new GameResult(Reason.SEVENTY_FIVE_MOVE, null);
+        if (board.getHalfMoveClock() >= 16 && PositionKey.occurrences(board) >= 5) {
+            return new GameResult(Reason.FIVEFOLD_REPETITION, null);
+        }
+        return ongoing();
+    }
+
+    /** Conservative standard cases, not a solver for every possible locked dead position. */
+    public static boolean insufficientMaterial(Board board) {
+        List<Piece> others = board.getAllPieces().stream()
+                .filter(p -> p.getPieceType() != Piece.PieceType.KING).toList();
+        if (others.isEmpty()) return true;
+        if (others.size() == 1) {
+            var type = others.get(0).getPieceType();
+            return type == Piece.PieceType.BISHOP || type == Piece.PieceType.KNIGHT;
+        }
+        if (others.stream().anyMatch(p -> p.getPieceType() != Piece.PieceType.BISHOP)) return false;
+        long colours = others.stream().map(p -> (p.getPiecePosition() / 8 + p.getPiecePosition() % 8) % 2)
+                .distinct().count();
+        return colours == 1;
+    }
+}
