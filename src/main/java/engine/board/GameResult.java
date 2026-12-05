@@ -7,10 +7,19 @@ import java.util.List;
 public record GameResult(Reason reason, Alliance winner) {
     public enum Reason {
         ONGOING, CHECKMATE, STALEMATE, INSUFFICIENT_MATERIAL,
-        SEVENTY_FIVE_MOVE, FIVEFOLD_REPETITION, FIFTY_MOVE_CLAIM, THREEFOLD_CLAIM
+        SEVENTY_FIVE_MOVE, FIVEFOLD_REPETITION, FIFTY_MOVE_CLAIM, THREEFOLD_CLAIM, RECORDED_RESULT
     }
 
     public static GameResult ongoing() { return new GameResult(Reason.ONGOING, null); }
+    public static GameResult recorded(String token) {
+        return switch (token) {
+            case "*" -> ongoing();
+            case "1-0" -> new GameResult(Reason.RECORDED_RESULT, Alliance.WHITE);
+            case "0-1" -> new GameResult(Reason.RECORDED_RESULT, Alliance.BLACK);
+            case "1/2-1/2" -> new GameResult(Reason.RECORDED_RESULT, null);
+            default -> throw new IllegalArgumentException("Invalid result token");
+        };
+    }
     public boolean isTerminal() { return reason != Reason.ONGOING; }
     public boolean isDraw() { return isTerminal() && winner == null; }
     public String pgnToken() { return !isTerminal() ? "*" : winner == null ? "1/2-1/2" : winner.isWhite() ? "1-0" : "0-1"; }

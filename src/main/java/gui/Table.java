@@ -105,6 +105,8 @@ public class Table {
                         JOptionPane.showMessageDialog(gameFrame,
                                 outcome == GameController.Outcome.DRAW
                                         ? "Draw: " + session.getResult().reason().toString().replace('_', ' ')
+                                        : outcome == GameController.Outcome.RECORDED_WIN
+                                        ? "Game Over: " + session.getResult().winner() + " wins (recorded PGN result)."
                                         : "Game Over: " + side + " is in "
                                         + (outcome == GameController.Outcome.CHECKMATE ? "checkmate!" : "stalemate!"),
                                 "Game Over", JOptionPane.INFORMATION_MESSAGE);
@@ -205,12 +207,16 @@ public class Table {
         final JMenuItem openPGN = new JMenuItem("Load PGN File", KeyEvent.VK_O);
         openPGN.addActionListener(e -> {
             JFileChooser chooser = new JFileChooser();
-            int option = chooser.showOpenDialog(Table.get().getGameFrame());
-            if (option == JFileChooser.APPROVE_OPTION) {
-                //loadPGNFile(chooser.getSelectedFile());
+            chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("PGN files", "pgn"));
+            if (chooser.showOpenDialog(gameFrame) == JFileChooser.APPROVE_OPTION) {
+                try {
+                    controller.loadPgn(java.nio.file.Files.readString(chooser.getSelectedFile().toPath()));
+                } catch (IOException | IllegalArgumentException error) {
+                    showFileError("load PGN", error);
+                }
             }
         });
-        //filesMenu.add(openPGN);
+        filesMenu.add(openPGN);
 
         final JMenuItem openFEN = new JMenuItem("Load FEN File", KeyEvent.VK_F);
         openFEN.addActionListener(e -> {
@@ -246,25 +252,15 @@ public class Table {
         });
         filesMenu.add(saveToFEN);
 
-        final JMenuItem saveToPGN = new JMenuItem("Save Game", KeyEvent.VK_S);
+        final JMenuItem saveToPGN = new JMenuItem("Save Game as PGN", KeyEvent.VK_S);
         saveToPGN.addActionListener(e -> {
-            final JFileChooser chooser = new JFileChooser();
-            chooser.setFileFilter(new FileFilter() {
-                @Override
-                public String getDescription() {
-                    return ".pgn";
-                }
-                @Override
-                public boolean accept(final File file) {
-                    return file.isDirectory() || file.getName().toLowerCase().endsWith("pgn");
-                }
-            });
-            final int option = chooser.showSaveDialog(Table.get().getGameFrame());
-            if (option == JFileChooser.APPROVE_OPTION) {
-                //savePGNFile(chooser.getSelectedFile());
+            File file = chooseSaveFile("pgn");
+            if (file != null) {
+                try { pgn.PgnCodec.save(file, session.exportGame()); }
+                catch (IOException | IllegalArgumentException error) { showFileError("save PGN", error); }
             }
         });
-        //filesMenu.add(saveToPGN);
+        filesMenu.add(saveToPGN);
 
         final JMenuItem exitMenuItem = new JMenuItem("Exit", KeyEvent.VK_X);
         exitMenuItem.addActionListener(e -> {
@@ -461,23 +457,6 @@ public class Table {
         controller.reset(Board.createStandardBoard());
     }
 
-   /*  private static void loadPGNFile(final File pgnFile) {
-        try {
-            persistPGNFile(pgnFile);
-        }
-        catch (final IOException e) {
-            e.printStackTrace();
-        }
-    } */
-
-    /* private static void savePGNFile(final File pgnFile) {
-        try {
-            writeGameToPGNFile(pgnFile, Table.get().getMoves());
-        }
-        catch (final IOException e) {
-            e.printStackTrace();
-        }
-    } */
     
     private void undoLastMove() {
         controller.undo();

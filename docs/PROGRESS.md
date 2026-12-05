@@ -15,12 +15,13 @@ Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [arc
 5. Session extraction is implemented: `application.GameSession` is the sole owner of position, history and revision; Table routes moves, undo, reset and stale-result acceptance through it. Immutable history lists replace Table.MoveLog in panels/export.
 6. Session checkpoint `9e0bbfa` was committed and pushed to `feat/chess-bugfix-checkpoint` as requested, retaining the documentation exclusions.
 7. Continued with GameController extraction: search ownership, cancellation, turn advancement, promotion acceptance and terminal notification policies are outside Swing. Table supplies worker/dialog/listener adapters; legacy observer/AIThinkTank coordination is removed.
-8. Controller checkpoint `cbe890c` is committed/pushed. The next increment adds board counters, shared results, repetition identity, and working FEN load/paste/export with parse-before-reset and safe UTF-8 replacement. Full headless verification and JAR packaging pass; targeted FEN/draw regressions are included.
-9. The user additionally requested PGN import/export next, with another separate tested commit/push, and a detailed final explanation. Implement mainline SAN round trips, custom starting FEN, numbering, tags/results, validation and UI file actions; keep the documented file exclusions.
+8. Controller checkpoint `cbe890c` and FEN/result checkpoint `a1aefa7` are committed/pushed. Board counters, shared results, repetition identity, and working FEN load/paste/export are implemented. The FEN checkpoint passed 279 headless tests and JAR packaging.
+9. This checkpoint implements single-game mainline PGN import/export: legal SAN, custom starting FEN, numbering, preserved tags, recorded results and UI file actions. Failed imports preserve the session and active search; saves replace UTF-8 files safely. Full headless verification passes 352 tests, zero failures/errors/skips, and builds the shaded JAR. Comments, annotations and variations are accepted but not retained.
+10. Next priorities: reproducible build/CI and packaged startup verification, then remaining UI/resource gaps and measured search/evaluation improvements. Bitboard integration stays deferred until parity gates pass. No further implementation beyond the requested checkpoints is implied.
 
 Working arrangement: explain concrete edits in chat; the user normally changes application code. Direct edits are appropriate when explicitly requested. The user requested this progress document and previously authorized the castling alignment. Routine manual testing assignments are not part of the workflow.
 
-The user authorized direct implementation and separate tested checkpoint commits/pushes for the controller and the next result/position-metadata step on this branch. Session checkpoint `9e0bbfa` is already pushed; the controller is being saved as the next checkpoint before result-state work.
+The user authorized direct implementation and separate tested checkpoint commits/pushes for the controller, result/position-metadata with FEN, and the following PGN step on this branch, followed by a detailed explanation. Supporting AI documents remain excluded as requested.
 
 ## Status meanings
 
@@ -37,16 +38,16 @@ No roadmap phase is complete yet. Some immediate fixes span phases 1, 2, and 3; 
 | Finding | Status | Implemented change or remaining scope | Verification still required |
 | --- | --- | --- | --- |
 | F1 — Search depth | Implemented and regression-tested | Reached depths 1–4, nonpositive input rejection, independent unpruned score comparisons for White/Black/endgame cases pass; depth decrement and spinner minimum repaired | Additional tactical fixtures and stronger-search work remain future extensions |
-| F2 — Broken FEN commands | Implemented containment | FEN import/export menu actions disabled and destructive placeholder import removed; real codecs remain outstanding | Automated confirmation that disabled/unimplemented import cannot change the session; later codec round trips |
+| F2 — Broken FEN commands | Implemented and regression-tested | Load/paste/export use validated six-field FEN, exact clocks, effective rights and en-passant state; failed parsing preserves the live session/search | Native file chooser/dialog wiring; historical reachability beyond structural and immediate legality checks is outside this codec |
 | F3 — Undo state loss | Implemented and regression-tested | Exact restoration passes for ordinary moves/captures, pawn jumps, both castles/colours, en passant, promotions, previous transitions, and repeated engine history; en-passant expiry and pin cases also pass | Session/UI history entry removal remains an application-boundary check |
 | F4 — Stale AI results | Controller/session policies regression-tested | Exclusive active-job ownership, captured settings, revoked ownership before cancel, obsolete success/error suppression, duplicate/illegal-result rejection and turn chaining pass with manual completions. Session/search cancellation checks also pass | Thin SwingWorker adapter/native event-thread integration |
 | F5 — Bitboard blockers | Deferred | Experimental code remains disconnected; constructor, primitive mutation, shifts, indexing, lists, history, hashing, magics, and generator issues remain | Full state invariants, attack oracle comparisons, make/unmake, hash parity, and perft before integration |
 | F6 — Castling rights | Implemented and regression-tested | 58 checks cover rights combinations, original/moved/returning king and rook, missing/wrong rooks, blockers, attacked paths and pawn attacks, relocation and rights after castling | General attack-map redesign remains separate work; perft also passes the tested fixtures |
-| F7 — PGN and promotion | Partially implemented; promotion/session regressions pass | 23 promotion checks and session token checks pass; PGN export now accepts a plain history list without a GUI dependency | Real chooser cancel/stale-dialog wiring, full FEN/PGN round trips, general malformed input, ambiguity, result/root-position handling |
-| F8 — Terminal/draw state | Partially implemented; terminal regressions pass | 15 checks cover both-colour mate/stalemate, exact draw scoring, score perspective, bounded mate preference and terminal search; evaluator guards present | Shared result model, counters, repetition, claimable/automatic draw policies, and dead-position handling remain |
+| F7 — PGN and promotion | Mainline codecs and promotion/session policies regression-tested | Legal SAN handles ambiguity, captures, castling, checks/mate and all promotion types. PGN preserves custom roots, tags, numbering and results; malformed input, safe overwrite and session boundaries pass. Six deterministic generated games also round-trip | Native chooser/file wiring; comments/annotations/variations are discarded on import, and multi-game archives are unsupported |
+| F8 — Terminal/draw state | Shared model implemented and regression-tested | Mate/stalemate, exact draw scoring, bounded mate preference, counters/repetition, current-position 50-move/3-fold claims, automatic 75-move/5-fold draws, conservative insufficient material and recorded PGN outcomes | Intended-next-move claim UI, optional draw claims by AI, and arbitrary locked dead-position detection remain future work |
 | F9 — Mutable snapshots | Implemented and regression-tested | Builder reuse cannot change prior board/piece/move data; stored collections reject mutation and detached combined collections do not affect positions | Preserve these invariants in future state-model changes |
 | F10 — UI/control gaps | Partially implemented; controller notifications verified | Human/AI terminal notification order and deduplication, invalid-move silence, chooser cancel/stale/illegal cases, reset/undo turn scheduling pass. Table clears selection and renders controller events | Thin native Swing/menu wiring, legal highlights, disconnected debug events, inactive preferences/book options, asset caching/stream handling |
-| F11 — Build/release process | Partially implemented | Project documentation and 185-test suite now exist; test instructions/coverage documented in src/test/README.md | Wrapper, UTF-8, Java release/toolchain enforcement, CI, packaged startup, release metadata and EXE process, dependency review |
+| F11 — Build/release process | Partially implemented | Project documentation and 352-test suite exist; full headless verify builds the shaded JAR; file codecs explicitly use UTF-8 | Wrapper, project-wide UTF-8, Java release/toolchain enforcement, CI, packaged startup, release metadata and EXE process, dependency review |
 | F12 — Stale move context (found during regression work) | Fixed and regression-tested | Player rejects null or different-board move objects; controller/session stale-result cases also pass | Preserve these layered checks in future engine/UI changes |
 
 The duplicate undo-history removal was discovered during implementation: removing by index and then by move equality could delete an older equivalent move. GameSession now owns undo; its repeated-equivalent-move regression verifies that exactly one entry is removed.
@@ -71,7 +72,8 @@ Castling condition alignment preserves the existing attack-detection approach. G
 | Session refactor: `mvn -o verify` | 206 passed, zero failures/errors/skips; shaded JAR built | 21 new GameSession cases cover state/history commits, stale/duplicate/foreign tokens, reset/undo/settings, cancellation inputs and Swing-independent export. Log: `target/session-refactor-verification.log` |
 | Explicit headless session run | 21 passed, zero failures/errors/skips | `mvn -o -Dtest=TestGameSession -DargLine=-Djava.awt.headless=true test`; no JFrame or Table instance needed. Log: `target/session-headless-tests.log` |
 | Controller extraction: full headless verify | 237 passed, zero failures/errors/skips; shaded JAR built | `mvn -o -DargLine=-Djava.awt.headless=true verify`. Includes 31 controller checks using callback/chooser fakes. Log: `target/controller-verification.log` |
-| FEN/result-state increment: full headless verify | Passed, zero failures/errors/skips; shaded JAR built | Clock/reset/promotion/castling updates, six-field FEN round trips, malformed-input preservation, save replacement, material/75-move/5-fold automatic draws and current-position 50-move/3-fold claims. Log: `target/fen-verification.log` |
+| FEN/result-state increment: full headless verify | 279 passed, zero failures/errors/skips; shaded JAR built | Clock/reset/promotion/castling updates, six-field FEN round trips, malformed-input preservation, save replacement, material/75-move/5-fold automatic draws and current-position 50-move/3-fold claims. Log: `target/fen-verification.log` |
+| PGN increment: full headless verify | 352 passed, zero failures/errors/skips; shaded JAR built | `mvn -o -DargLine=-Djava.awt.headless=true verify`. Adds 73 PGN checks for SAN, malformed data, custom roots, results/tags, safe files and transactional session/controller imports. Includes six deterministic generated 24-ply game round trips. Log: `target/pgn-verification.log` |
 
 The old promotion test now applies its third move through that move's actual current position, rather than the original board's player, and asserts the resulting pieces. The stale-move test separately verifies that the wrong-position call is rejected.
 
@@ -91,25 +93,24 @@ The [original probe output](audit/observed-results.txt) records pre-fix behavior
 
 - Depth, immutability, undo, castling, terminal scoring, promotion parsing, and stale-move context have passing regressions.
 - Implement explicit promotion identity and distinguish legal moves from movement candidates.
-- Establish a shared result/adjudication model.
-- Add counters, repetition history, and explicit draw policies.
+- Shared result/adjudication, counters, repetition identity/history and explicit claimable/automatic draw policies are implemented and regression-tested; retain the limitations recorded below.
 - Add remaining edge-case fixtures and small-depth search oracle comparisons.
 
 ### Phase 2 — Session control and AI lifecycle
 
 - Search interruption, session acceptance and controller job/dialog policies have deterministic passing tests. Native Swing adapters remain integration coverage work.
 - Verify implemented human game-over and empty-history edits with focused automated checks.
-- GameSession and GameController extracted and connected to Table; import will use the same boundary when implemented.
+- GameSession and GameController are extracted and connected to Table; FEN/PGN imports use the same boundary and validate before replacing state.
 - Typed listener callbacks replace Table's custom observer mechanism for state, terminal outcome and search errors; connect search progress/debug feedback later.
 - Resolve remaining selection/reset, legal-highlight, inactive-option, and resource-handling issues.
 
 ### Phase 3 — Position and game files
 
-- Keep FEN actions disabled until implemented.
-- Deliver validated six-field FEN round trips.
-- Deliver structured PGN records and SAN parsing/formatting, including promotion identity.
-- Preserve the current session on failed imports and report save errors.
-- Define encoding, overwrite behavior, tags, numbering, results, and custom starting positions.
+- Implemented and regression-tested: six-field FEN round trips and enabled load/paste/export actions.
+- Implemented and regression-tested: structured single-game mainline PGN and legal SAN, including promotion identity and disambiguation.
+- Failed imports preserve the current session/search; file errors are surfaced through the Swing adapter.
+- UTF-8 replacement, escaped/preserved tags, numbering, results and custom starting positions have passing checks.
+- Native file chooser/menu integration remains unverified by headless tests. Comments/annotations/variations are intentionally not retained, and multi-game archives are outside this increment. Do not treat the phase as fully accepted until its remaining gates are reviewed.
 
 ### Phase 4 — Bitboard parity
 
@@ -141,6 +142,8 @@ Evaluation features can be developed against the repaired object engine; bitboar
 ## Keeping this tracker current
 
 FEN/result-state scope: FEN stores clocks, side, rights and en-passant target; it cannot reconstruct earlier repetition history. Position identity ignores unusable en-passant targets and clocks. Checkmate takes precedence over automatic draw thresholds. Material detection covers standard sufficient dead-material cases; it does not solve every possible locked dead position. The Claim Draw action currently claims on the existing position; intended-next-move claim UI remains future work. Native file chooser/dialog behavior is outside the headless tests.
+
+PGN scope: one mainline game is validated completely before replacing the session. Legal replay retains its starting position and move history; an explicit nonterminal win/draw may represent resignation or agreement and is preserved as a recorded result. Undo clears that recorded result. Imported comments, numeric annotations and variations are skipped rather than preserved. Repetition before a custom starting FEN cannot be recovered. Optional draw claims are not automatically chosen by the AI.
 
 After each agreed change, record the implementation status, actual automated check results, and remaining verification. Add new defects to the coverage table and link them to the relevant phase. Keep the original audit as a historical snapshot. Update roadmap priorities explicitly if scope or dependencies change.
 

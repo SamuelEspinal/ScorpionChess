@@ -17,6 +17,10 @@ public class PGNGameTags {
         return this.gameTags.toString();
     }
 
+    public Map<String, String> asMap() {
+        return this.gameTags;
+    }
+
     public static class TagsBuilder {
 
         final Map<String,String> gameTags;

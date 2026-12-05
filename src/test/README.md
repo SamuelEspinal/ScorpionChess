@@ -23,8 +23,11 @@ Use `mvn -o test` when Maven dependencies/plugins are already cached. The Maven 
 | TestPerftRegression | Six canonical reference fixtures at bounded depths, including castling, pins, promotions, checks, and en passant |
 | TestFenUtilities | Six-field round trips, malformed FEN rejection, exact counter updates/restoration, rights/en-passant metadata, safe file replacement and non-destructive failed import |
 | TestDrawRules | Current-position 50-move/3-fold claims versus automatic 75-move/5-fold draws; mate precedence, conservative insufficient material, repetition identity, undo/reset |
+| TestPgnCodec | Legal SAN/disambiguation, castling/check/mate/en passant, all promotions, custom Black-to-move roots, numbering, escaped/preserved tags, results, malformed data, safe file replacement, transactional session/controller imports, and deterministic generated-game round trips |
 
-`testsupport.ChessFixtures` loads explicit valid FEN fixtures into the object engine independently of the disabled production FEN codec. It intentionally does not represent FEN clocks, which the object model does not yet store.
+`testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
+
+Latest full verification: `mvn -o -DargLine=-Djava.awt.headless=true verify` passes 352 tests with zero failures/errors/skips and builds the shaded JAR. The PGN increment adds 73 cases, including six deterministic generated 24-ply mainlines.
 
 Perft fixtures and expected counts come from [Chess Programming Wiki](https://chessprogramming.org/Perft_Results). These test move generation and legality; they do not establish evaluation strength.
 
@@ -41,10 +44,11 @@ These are outstanding behavioral checks, not silently passing or disabled placeh
 - The thin Swing adapter must deliver callbacks on the event thread and forward cancellation to the actual SwingWorker.
 - The real dialog buttons/close action must map to the tested chooser choices/null cancellation.
 - Actual rendering and menu/event wiring should remain consistent with controller events.
-- Empty-history menu commands cannot throw, and disabled FEN actions cannot reset a session.
+- Empty-history menu commands must forward safely to the tested controller behavior.
+- Actual file chooser/error/overwrite dialogs must forward to the tested FEN/PGN boundaries; invalid imports already preserve session and search in headless tests.
 
 The current Table constructor still creates a visible singleton JFrame. Session and controller policies are headless and tested. Table is now an adapter/view: it supplies SwingWorker execution, JOptionPane choices and listener rendering. Native window/widget behavior itself is not exercised by the headless suite.
 
 Do not bypass construction with Unsafe, test source text instead of behavior, or introduce sleep-based GUI tests to claim native window coverage.
 
-Six-field FEN and draw counters/repetition now have tests. Material detection is conservative; intended-next-move claim UI and arbitrary locked dead-position solving remain outside this scope. Full PGN round trips and bitboard parity remain roadmap work.
+Six-field FEN, mainline PGN and draw counters/repetition have passing round-trip and failure tests. PGN accepts one game; comments/annotations/variations are discarded rather than retained. Material detection is conservative; intended-next-move claim UI, automatic AI choice of optional claims, arbitrary locked dead-position solving and bitboard parity remain outside this scope.

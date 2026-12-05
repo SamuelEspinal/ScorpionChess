@@ -27,7 +27,7 @@ public final class GameController {
         }
     }
 
-    public enum Outcome { CHECKMATE, STALEMATE, DRAW }
+    public enum Outcome { CHECKMATE, STALEMATE, DRAW, RECORDED_WIN }
 
     @FunctionalInterface
     public interface SearchJob {
@@ -77,6 +77,19 @@ public final class GameController {
 
     public String exportFen() {
         return pgn.FenUtilities.createFENFromGame(session.getBoard());
+    }
+
+    public void loadPgn(String text) {
+        pgn.PgnGame game = pgn.PgnCodec.read(text);
+        session.loadGame(game); // Validation precedes cancellation or view changes.
+        suspend();
+        announcedTerminalBoard = null;
+        listener.onStateChanged(null);
+        advanceTurn();
+    }
+
+    public String exportPgn() {
+        return pgn.PgnCodec.write(session.exportGame());
     }
 
     public void start() {
@@ -155,7 +168,8 @@ public final class GameController {
         Board board = session.getBoard();
         GameResult result = session.getResult();
         Outcome outcome = !result.isTerminal() ? null : result.reason() == GameResult.Reason.CHECKMATE
-                ? Outcome.CHECKMATE : result.reason() == GameResult.Reason.STALEMATE ? Outcome.STALEMATE : Outcome.DRAW;
+                ? Outcome.CHECKMATE : result.reason() == GameResult.Reason.STALEMATE ? Outcome.STALEMATE
+                : result.isDraw() ? Outcome.DRAW : Outcome.RECORDED_WIN;
         if (outcome != null) {
             if (announcedTerminalBoard != board) {
                 announcedTerminalBoard = board;

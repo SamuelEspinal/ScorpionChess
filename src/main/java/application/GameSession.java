@@ -9,6 +9,9 @@ import engine.board.PositionKey;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
+import pgn.PgnGame;
+import pgn.PgnCodec;
 
 /**
  * Owns one game's state. Mutations belong to one controller thread (the Swing
@@ -20,6 +23,7 @@ public final class GameSession {
     private final List<Move> moves = new ArrayList<>();
     private long revision;
     private GameResult claimedResult;
+    private Map<String, String> tags = Map.of();
 
     public GameSession(Board startingBoard) {
         this.startingBoard = Objects.requireNonNull(startingBoard, "startingBoard");
@@ -32,6 +36,34 @@ public final class GameSession {
 
     public List<Move> getMoves() {
         return List.copyOf(moves);
+    }
+
+    public PgnGame exportGame() {
+        return new PgnGame(startingBoard, getMoves(), tags, getResult().pgnToken());
+    }
+
+    /** Fully validate a replacement off to the side, then commit it once. */
+    public void loadGame(PgnGame game) {
+        Objects.requireNonNull(game);
+        GameSession replacement = new GameSession(game.startingBoard());
+        for (Move recorded : game.moves()) {
+            Move rebound = PgnCodec.rebind(replacement.board, recorded);
+            if (!replacement.applyMove(rebound).getMoveStatus().isDone()) {
+                throw new IllegalArgumentException("PGN contains a move after game end");
+            }
+        }
+        GameResult intrinsic = replacement.getResult();
+        if (intrinsic.isTerminal() && !intrinsic.pgnToken().equals(game.result())) {
+            throw new IllegalArgumentException("PGN result contradicts position");
+        }
+        GameResult recordedResult = GameResult.recorded(game.result());
+        startingBoard = replacement.startingBoard;
+        board = replacement.board;
+        moves.clear();
+        moves.addAll(replacement.moves);
+        tags = game.tags();
+        claimedResult = !intrinsic.isTerminal() && recordedResult.isTerminal() ? recordedResult : null;
+        revision++;
     }
 
     public long getRevision() {
@@ -101,6 +133,7 @@ public final class GameSession {
         this.board = replacement;
         moves.clear();
         claimedResult = null;
+        tags = Map.of();
         revision++;
     }
 
