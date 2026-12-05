@@ -1,14 +1,8 @@
 package gui;
 
-import javax.imageio.ImageIO;
 import javax.swing.plaf.DimensionUIResource;
 
-import org.checkerframework.checker.units.qual.t;
-
 import static javax.swing.JFrame.setDefaultLookAndFeelDecorated;
-//import static pgn.PGNUtilities.persistPGNFile;
-//import static pgn.PGNUtilities.writeGameToPGNFile;
-//import static pgn.FenUtilities.writeGameToFENFile;
 import java.awt.Toolkit;
 import java.awt.Dimension;
 
@@ -18,26 +12,17 @@ import java.util.function.Consumer;
 import engine.Player.MoveTransition;
 import engine.Player.Player;
 import engine.Player.ai.AlphaBetaWithMoveOrdering;
-import engine.Player.ai.MiniMax;
-import engine.Player.ai.MoveStrategy;
 import engine.Player.ai.StandardBoardEvaluator;
-import engine.Player.ai.StockAlphaBeta;
 import engine.board.*;
-import engine.board.Move.MoveFactory;
 import engine.pieces.Piece;
-import gui.Table.PlayerType;
-//import pgn.FenUtilities;
 
 import com.google.common.collect.Lists;
 
 import javax.swing.*;
-import javax.swing.filechooser.FileFilter;
 
 import java.awt.event.*;
-import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.*;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -58,14 +43,9 @@ public class Table {
     private Piece sourceTile;
     private Piece humanMovedPiece;
     private BoardDirection boardDirection;
-    private String pieceIconPath;
-    private boolean highlightLegalMoves;
-    private boolean useBook;
+    private final BoardPreferences preferences = new BoardPreferences();
     private final GameController controller;
 
-    private Color lightTileColor = Color.decode("#FFFACD");
-    private Color darkTileColor = Color.decode("#593E1A");
-    private static String defaultPieceImagesPath = "src/main/resources/art/pieces/simple/";
 
     private static final Dimension OUTER_FRAME_DIMENSION = new DimensionUIResource(800, 800);
     private static final Dimension BOARD_PANEL_DIMENSION = new DimensionUIResource(800, 700);
@@ -84,8 +64,6 @@ public class Table {
 
         //Create the chess board
         this.boardDirection = BoardDirection.NORMAL;
-        this.highlightLegalMoves = true;
-        this.useBook = false;
         this.gameHistoryPanel = new GameHistoryPanel();
         this.takenPiecesPanel = new TakenPiecesPanel();
         this.debugPanel = new DebugPanel();
@@ -142,10 +120,6 @@ public class Table {
         return this.debugPanel;
     }
 
-    private GameSetup getGameSetup() {
-        return this.gameSetup;
-    }
-
     private Board getGameBoard() {
         return session.getBoard();
     }
@@ -164,10 +138,6 @@ public class Table {
 
     private TakenPiecesPanel getTakenPiecesPanel() {
         return this.takenPiecesPanel;
-    }
-
-    private boolean getUseBook() {
-        return this.useBook;
     }
 
     public void show() {
@@ -199,7 +169,6 @@ public class Table {
         frame.setLocation(x, y);
     }
 
-    //TODO implement files menu
     private JMenu createFileMenu() {
         final JMenu filesMenu = new JMenu("File");
         filesMenu.setMnemonic(KeyEvent.VK_F);
@@ -309,25 +278,20 @@ public class Table {
         optionsMenu.add(claimDraw);
 
         final JMenuItem evaluateBoardMenuItem = new JMenuItem("Evaluate Board", KeyEvent.VK_E);
-        evaluateBoardMenuItem.addActionListener(e -> System.out.println(StandardBoardEvaluator.get().evaluationDetails(getGameBoard(), gameSetup.getSearchDepth())));
+        evaluateBoardMenuItem.addActionListener(e -> showDetails("Board Evaluation",
+                StandardBoardEvaluator.get().evaluationDetails(getGameBoard(), controller.getSettings().searchDepth())));
         optionsMenu.add(evaluateBoardMenuItem);
 
-        final JMenuItem escapeAnalysis = new JMenuItem("Escape Analysis Score", KeyEvent.VK_S);
-        escapeAnalysis.addActionListener(e -> {
-            if (getMoves().size() == 0) {
-                return;
-            }
-            final Move lastMove = getMoves().get(getMoves().size() - 1);
-            System.out.println(MoveUtils.exchangeScore(lastMove));
-        });
+        final JMenuItem escapeAnalysis = new JMenuItem("Exchange Analysis (unavailable)");
+        escapeAnalysis.setEnabled(false);
+        escapeAnalysis.setToolTipText("Exchange analysis is not available yet.");
         optionsMenu.add(escapeAnalysis);
 
         final JMenuItem legalMovesMenuItem = new JMenuItem("Current State", KeyEvent.VK_L);
         legalMovesMenuItem.addActionListener(e -> {
-            System.out.println(getGameBoard().getWhitePieces());
-            System.out.println(getGameBoard().getBlackPieces());
-            System.out.println(playerInfo(getGameBoard().currentPlayer()));
-            System.out.println(playerInfo(getGameBoard().currentPlayer().getOpponent()));
+            showDetails("Current State", "White pieces: " + getGameBoard().getWhitePieces()
+                    + "\nBlack pieces: " + getGameBoard().getBlackPieces() + "\n"
+                    + playerInfo(getGameBoard().currentPlayer()));
         });
         optionsMenu.add(legalMovesMenuItem);
 
@@ -343,114 +307,47 @@ public class Table {
         setupGameMenuItem.addActionListener(e -> {
             controller.suspend();
             clearSelection();
-            gameSetup.promptUser();
-            controller.configure(new GameController.Settings(
-                    gameSetup.isAIPlayer(getGameBoard().whitePlayer()),
-                    gameSetup.isAIPlayer(getGameBoard().blackPlayer()),
-                    gameSetup.getSearchDepth()));
+            boardPanel.drawBoard(getGameBoard());
+            GameController.Settings choice = gameSetup.promptUser(controller.getSettings());
+            if (choice == null) controller.start();
+            else controller.configure(choice);
         });
         optionsMenu.add(setupGameMenuItem);
+        optionsMenu.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override public void menuSelected(javax.swing.event.MenuEvent event) {
+                undoMoveMenuItem.setEnabled(!getMoves().isEmpty());
+                claimDraw.setEnabled(controller.canClaimDraw());
+            }
+            @Override public void menuDeselected(javax.swing.event.MenuEvent event) {}
+            @Override public void menuCanceled(javax.swing.event.MenuEvent event) {}
+        });
 
         return optionsMenu;
     }
 
     private JMenu createPreferencesMenu() {
-
-        //Main menu for preferences
-        final JMenu preferencesMenu = new JMenu("Preferences");
-
-        //Submenu for choosing colors
-        final JMenu colorChooserSubMenu = new JMenu("Choose Colors");
-        colorChooserSubMenu.setMnemonic(KeyEvent.VK_S);
-
-        final JMenuItem chooseDarkMenuItem = new JMenuItem("Choose Dark Tile Color");
-        colorChooserSubMenu.add(chooseDarkMenuItem);
-
-        final JMenuItem chooseLightMenuItem = new JMenuItem("Choose Light Tile Color");
-        colorChooserSubMenu.add(chooseLightMenuItem);
-
-        final JMenuItem chooseLegalHighlightMenuItem = new JMenuItem(
-            "Choose Legal Move Highlight Color");
-        colorChooserSubMenu.add(chooseLegalHighlightMenuItem);
-
-        preferencesMenu.add(colorChooserSubMenu);
-
-        chooseDarkMenuItem.addActionListener(e -> {
-            final Color colorChoice = JColorChooser.showDialog(Table.get().getGameFrame(), "Choose Dark Tile Color",
-                    Table.get().getGameFrame().getBackground());
-            if (colorChoice != null) {
-                Table.get().getBoardPanel().setTileDarkColor(getGameBoard(), colorChoice);
-            }
-        });
-
-        chooseLightMenuItem.addActionListener(e -> {
-            final Color colorChoice = JColorChooser.showDialog(Table.get().getGameFrame(), "Choose Light Tile Color",
-                    Table.get().getGameFrame().getBackground());
-            if (colorChoice != null) {
-                Table.get().getBoardPanel().setTileLightColor(getGameBoard(), colorChoice);
-            }
-        });
-
-        //Submenu for choosing chess piece images
-        final JMenu chessMenChoiceSubMenu = new JMenu("Choose Chess Piece Image Set");
-
-        final JMenuItem classicPieceMenuItem = new JMenuItem("Original Pieces");
-        chessMenChoiceSubMenu.add(classicPieceMenuItem);
-
-        final JMenuItem standardPieceMenuItem = new JMenuItem("Standard Pieces");
-        chessMenChoiceSubMenu.add(standardPieceMenuItem);
-
-        classicPieceMenuItem.addActionListener(e -> {
-            pieceIconPath = "src/main/resources/art/pieces/simple/";
-            Table.get().getBoardPanel().drawBoard(getGameBoard());
-        });
-
-        //TODO: add standard pieces art from noelle
-//        classicPieceMenuItem.addActionListener(e -> {
-//            System.out.println("Standard Piece Selected");
-//            pieceIconPath = "src/main/resources/art/pieces/standard/";
-//            Table.get().getBoardPanel().drawBoard(getGameBoard());
-//        });
-
-        preferencesMenu.add(chessMenChoiceSubMenu);
-
-        //Submenu for choosing board orientation
-        final JMenuItem flipBoardMenu = new JMenuItem("Flip Board");
-        flipBoardMenu.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                boardDirection = boardDirection.opposite();
-                boardPanel.drawBoard(getGameBoard());
-            }
-        });
-        preferencesMenu.add(flipBoardMenu);
-
-        //Submenu for choosing legal move highlight
-        final JCheckBoxMenuItem legalMoveHighlighterCheckbox = new JCheckBoxMenuItem("Highlight Legal Moves", true);
-
-        legalMoveHighlighterCheckbox.addActionListener(new ActionListener() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                highlightLegalMoves = legalMoveHighlighterCheckbox.isSelected();
-            }
-        });
-        preferencesMenu.add(legalMoveHighlighterCheckbox);
-
-        //Submenu for choosing use book moves vs AI
-        final JCheckBoxMenuItem cbUseBookMoves = new JCheckBoxMenuItem(
-            "Use Book Moves", false);
-
-        cbUseBookMoves.addActionListener(e -> useBook = cbUseBookMoves.isSelected());
-
-        preferencesMenu.add(cbUseBookMoves);
-        
-        return preferencesMenu;
+        return new PreferencesMenu(preferences,
+                (title, current) -> JColorChooser.showDialog(gameFrame, title, current),
+                () -> boardPanel.drawBoard(getGameBoard()),
+                () -> {
+                    boardDirection = boardDirection.opposite();
+                    boardPanel.drawBoard(getGameBoard());
+                });
     }
-    
+
+    private void showDetails(String title, String text) {
+        JTextArea details = new JTextArea(text, 24, 65);
+        details.setEditable(false);
+        details.setCaretPosition(0);
+        JOptionPane.showMessageDialog(gameFrame, new JScrollPane(details), title, JOptionPane.INFORMATION_MESSAGE);
+    }
+
     private static String playerInfo(final Player player) {
-        return ("Player is: " +player.getAlliance() + "\nlegal moves (" +player.getLegalMoves().size()+ ") = " +player.getLegalMoves() + "\ninCheck = " +
-                player.isInCheck() + "\nisInCheckMate = " +player.isInCheckMate() +
-                "\nisCastled = " +player.isCastled())+ "\n";
+        List<Move> legal = player.getLegalMoves().stream()
+                .filter(move -> player.makeMove(move).getMoveStatus().isDone()).toList();
+        return "Player: " + player.getAlliance() + "\nLegal moves (" + legal.size() + "): " + legal
+                + "\nIn check: " + player.isInCheck() + "\nCheckmate: " + player.isInCheckMate()
+                + "\nCastled: " + player.isCastled() + "\n";
     }
 
     private void resetGame() {
@@ -460,11 +357,6 @@ public class Table {
     
     private void undoLastMove() {
         controller.undo();
-    }
-
-    enum PlayerType {
-        HUMAN,
-        COMPUTER
     }
 
     private GameController.SearchJob startSearch(Board board, int depth,
@@ -515,6 +407,7 @@ public class Table {
     private class BoardPanel extends JPanel {
 
         final List<TilePanel> boardTiles;
+        private Set<Integer> highlightedSquares = Set.of();
 
         BoardPanel() {
             super(new GridLayout(8,8));
@@ -531,6 +424,8 @@ public class Table {
         }
 
         void drawBoard(final Board board) {
+            highlightedSquares = preferences.highlights() && humanMovedPiece != null
+                    ? controller.legalDestinations(humanMovedPiece.getPiecePosition()) : Set.of();
             removeAll();
             for (final TilePanel boardTile : boardDirection.traverse(boardTiles)) {
                 boardTile.drawTile(board);
@@ -538,22 +433,6 @@ public class Table {
             }
             validate();
             repaint();
-        }
-
-        void setTileDarkColor(final Board board,
-                              final Color darkColor) {
-            for (final TilePanel boardTile : boardTiles) {
-                boardTile.setDarkTileColor(darkColor);
-            }
-            drawBoard(board);
-        }
-
-        void setTileLightColor(final Board board,
-                                      final Color lightColor) {
-            for (final TilePanel boardTile : boardTiles) {
-                boardTile.setLightTileColor(lightColor);
-            }
-            drawBoard(board);
         }
 
     }
@@ -588,6 +467,8 @@ public class Table {
       private class TilePanel extends JPanel {
 
         private final int tileId;
+        private boolean legalDestination;
+        private boolean occupied;
 
         TilePanel(final BoardPanel boardPanel,
                   final int tileId) {
@@ -601,8 +482,7 @@ public class Table {
                 @Override
                 public void mouseClicked(final MouseEvent event) {
 
-                    if(Table.get().getGameSetup().isAIPlayer(Table.get().getGameBoard().currentPlayer()) ||
-                       session.getResult().isTerminal()) {
+                    if (!controller.isHumanTurn()) {
                         return;
                     }
 
@@ -613,8 +493,9 @@ public class Table {
                         if (sourceTile == null) {
                             sourceTile = getGameBoard().getPiece(tileId);
                             humanMovedPiece = sourceTile;
-                            if (humanMovedPiece == null) {
-                                sourceTile = null;
+                            if (humanMovedPiece == null || humanMovedPiece.getPieceAlliance()
+                                    != getGameBoard().currentPlayer().getAlliance()) {
+                                clearSelection();
                             }
                         } else {
                             final MoveTransition transition = controller.playHumanMove(
@@ -660,57 +541,38 @@ public class Table {
             assignTileColor();
             assignTilePieceIcon(board);
             highlightTileBorder(board);
-            highlightLegals(board);
+            legalDestination = boardPanel.highlightedSquares.contains(tileId);
             highlightAIMove();
             validate();
             repaint();
         }
 
         private void assignTilePieceIcon(final Board board) {
-            this.removeAll();
-            if (board.getPiece(this.tileId) != null) {
-                try {
-                    String imagePath = "art/pieces/simple/" + 
-                        board.getPiece(this.tileId).getPieceAlliance().toString().substring(0, 1) +
-                        board.getPiece(this.tileId).toString() + ".gif";
-        
-                    InputStream imageStream = getClass().getClassLoader().getResourceAsStream(imagePath);
-                    if (imageStream == null) {
-                        throw new IOException("Image not found: " + imagePath);
-                    }
-        
-                    final BufferedImage image = ImageIO.read(imageStream);
-                    add(new JLabel(new ImageIcon(image)));
-                } catch (IOException e) {
-                    e.printStackTrace();
+            removeAll();
+            Piece piece = board.getPiece(tileId);
+            occupied = piece != null;
+            if (occupied) add(new JLabel(PieceImages.shared().piece(piece)));
+        }
+
+        @Override
+        protected void paintChildren(java.awt.Graphics graphics) {
+            super.paintChildren(graphics);
+            if (!legalDestination) return;
+            java.awt.Graphics2D marker = (java.awt.Graphics2D) graphics.create();
+            try {
+                marker.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                        java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                marker.setColor(preferences.highlight());
+                if (occupied) {
+                    marker.setStroke(new java.awt.BasicStroke(3));
+                    int diameter = Math.max(2, Math.min(getWidth(), getHeight()) - 10);
+                    marker.drawOval((getWidth() - diameter) / 2, (getHeight() - diameter) / 2, diameter, diameter);
+                } else {
+                    int diameter = Math.max(6, Math.min(getWidth(), getHeight()) / 4);
+                    marker.fillOval((getWidth() - diameter) / 2, (getHeight() - diameter) / 2, diameter, diameter);
                 }
-            }
-        }
-
-        void setLightTileColor(final Color color) {
-            lightTileColor = color;
-        }
-
-        void setDarkTileColor(final Color color) {
-            darkTileColor = color;
-        }
-
-        private void highlightLegals(final Board board) {
-            if (highlightLegalMoves) {
-                for (final Move move : pieceLegalMoves(board)) {
-                    if (move.getDestinationCoordinate() == this.tileId) {
-                        try {
-                            InputStream imageStream = getClass().getClassLoader().getResourceAsStream("art/misc/green_dot.png");
-                            if (imageStream == null) {
-                                throw new IOException("Image not found: art/misc/green_dot.png");
-                            }
-        
-                            add(new JLabel(new ImageIcon(ImageIO.read(imageStream))));
-                        } catch (Exception error) {
-                            error.printStackTrace();
-                        }
-                    }
-                }
+            } finally {
+                marker.dispose();
             }
         }
 
@@ -734,24 +596,17 @@ public class Table {
             }
         }
 
-        private Collection<Move> pieceLegalMoves(final Board board) {
-            if(humanMovedPiece != null && humanMovedPiece.getPieceAlliance() == board.currentPlayer().getAlliance()) {
-                return humanMovedPiece.calculateLegalMoves(board);
-            }
-            return Collections.emptyList();
-        }
-
         private void assignTileColor() {
             if (BoardUtils.INSTANCE.FIRST_ROW.get(this.tileId) ||
                 BoardUtils.INSTANCE.THIRD_ROW.get(this.tileId) ||
                 BoardUtils.INSTANCE.FIFTH_ROW.get(this.tileId) ||
                 BoardUtils.INSTANCE.SEVENTH_ROW.get(this.tileId)) {
-                setBackground(this.tileId % 2 == 0 ? lightTileColor : darkTileColor);
+                setBackground(this.tileId % 2 == 0 ? preferences.light() : preferences.dark());
             } else if(BoardUtils.INSTANCE.SECOND_ROW.get(this.tileId) ||
                       BoardUtils.INSTANCE.FOURTH_ROW.get(this.tileId) ||
                       BoardUtils.INSTANCE.SIXTH_ROW.get(this.tileId)  ||
                       BoardUtils.INSTANCE.EIGHTH_ROW.get(this.tileId)) {
-                setBackground(this.tileId % 2 != 0 ? lightTileColor : darkTileColor);
+                setBackground(this.tileId % 2 != 0 ? preferences.light() : preferences.dark());
             }
         }       
     }

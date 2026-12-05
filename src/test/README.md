@@ -24,11 +24,15 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 | TestFenUtilities | Six-field round trips, malformed FEN rejection, exact counter updates/restoration, rights/en-passant metadata, safe file replacement and non-destructive failed import |
 | TestDrawRules | Current-position 50-move/3-fold claims versus automatic 75-move/5-fold draws; mate precedence, conservative insufficient material, repetition identity, undo/reset |
 | TestPgnCodec | Legal SAN/disambiguation, castling/check/mate/en passant, all promotions, custom Black-to-move roots, numbering, escaped/preserved tags, results, malformed data, safe file replacement, transactional session/controller imports, and deterministic generated-game round trips |
+| TestLegalMoveHighlights | Pins, check evasions, unsafe king moves, both castles/colours, attacked castle paths, legal/pinned en passant, deduplicated promotion destinations, selection/turn/result guards and read-only draw availability |
+| gui.TestPreferencesMenu | Real Swing menu clicks on EDT: three colour choices, cancellation, immediate highlight redraw, flip callbacks and explained disabled features |
+| gui.TestGameSetupForm | Settings load/restore, typed-depth acceptance, discarded edits including invalid text, and rejection of fractional/malformed/out-of-range depth |
+| gui.TestPieceImages | All 12 bundled piece types at normal/captured sizes, cache reuse across redraws and piece positions, resource closure on success/failure and preserved aspect ratio |
 | PackagedApplicationIT (Failsafe, `verify`) | Executable manifest, Java 17 bytecode, absence of test libraries, a separate JVM launched outside the source tree that verifies engine startup and all 13 bundled images, and rejection of a JAR with missing artwork |
 
 `testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
 
-The PGN checkpoint passed 352 tests with zero failures/errors/skips. The build-foundation increment adds two packaged-application integration checks; full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include those checks. `test` alone does not build or launch the JAR.
+Latest full verification passes 391 Surefire checks plus two packaged-application integration checks (393 total), zero failures/errors/skips. The UI increment adds 39 headless checks. Full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
 
 Perft fixtures and expected counts come from [Chess Programming Wiki](https://chessprogramming.org/Perft_Results). These test move generation and legality; they do not establish evaluation strength.
 
@@ -48,7 +52,7 @@ These are outstanding behavioral checks, not silently passing or disabled placeh
 - Empty-history menu commands must forward safely to the tested controller behavior.
 - Actual file chooser/error/overwrite dialogs must forward to the tested FEN/PGN boundaries; invalid imports already preserve session and search in headless tests.
 
-The current Table constructor still creates a visible singleton JFrame. Session and controller policies are headless and tested. Table is now an adapter/view: it supplies SwingWorker execution, JOptionPane choices and listener rendering. Native window/widget behavior itself is not exercised by the headless suite.
+The current Table constructor still creates a visible singleton JFrame. Session/controller policies and the extracted preference menu/setup form are headless and tested. Menu/form tests operate real lightweight Swing controls on the event thread. Table supplies SwingWorker execution, JOptionPane choices and rendering; top-level native dialogs/windows and painted board layout are not exercised by this suite.
 
 Do not bypass construction with Unsafe, test source text instead of behavior, or introduce sleep-based GUI tests to claim native window coverage.
 

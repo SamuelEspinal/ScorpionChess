@@ -74,10 +74,18 @@ public final class GameSession {
         return claimedResult != null ? claimedResult : GameResult.forBoard(board);
     }
 
-    public boolean claimDraw() {
-        if (getResult().isTerminal()) return false;
-        GameResult.Reason reason = board.getHalfMoveClock() >= 100 ? GameResult.Reason.FIFTY_MOVE_CLAIM
+    private GameResult.Reason claimableDrawReason() {
+        if (getResult().isTerminal()) return null;
+        return board.getHalfMoveClock() >= 100 ? GameResult.Reason.FIFTY_MOVE_CLAIM
                 : PositionKey.occurrences(board) >= 3 ? GameResult.Reason.THREEFOLD_CLAIM : null;
+    }
+
+    public boolean canClaimDraw() {
+        return claimableDrawReason() != null;
+    }
+
+    public boolean claimDraw() {
+        GameResult.Reason reason = claimableDrawReason();
         if (reason == null) return false;
         claimedResult = new GameResult(reason, null);
         revision++;

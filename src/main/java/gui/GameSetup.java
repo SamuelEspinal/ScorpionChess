@@ -1,111 +1,99 @@
-
 package gui;
 
-import engine.Alliance;
-import engine.Player.Player;
-import gui.Table.PlayerType;
-
+import application.GameController;
+import java.awt.GridLayout;
+import java.text.ParseException;
 import javax.swing.*;
-import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 
 class GameSetup extends JDialog {
+    private final SettingsForm form = new SettingsForm();
+    private GameController.Settings choice;
 
-    private PlayerType whitePlayerType;
-    private PlayerType blackPlayerType;
-    private JSpinner searchDepthSpinner;
-
-    private static final String HUMAN_TEXT = "Human";
-    private static final String COMPUTER_TEXT = "Computer";
-
-    GameSetup(final JFrame frame,
-              final boolean modal) {
-        super(frame, modal);
-        final JPanel myPanel = new JPanel(new GridLayout(0, 1));
-        final JRadioButton whiteHumanButton = new JRadioButton(HUMAN_TEXT);
-        final JRadioButton whiteComputerButton = new JRadioButton(COMPUTER_TEXT);
-        final JRadioButton blackHumanButton = new JRadioButton(HUMAN_TEXT);
-        final JRadioButton blackComputerButton = new JRadioButton(COMPUTER_TEXT);
-        whiteHumanButton.setActionCommand(HUMAN_TEXT);
-        final ButtonGroup whiteGroup = new ButtonGroup();
-        whiteGroup.add(whiteHumanButton);
-        whiteGroup.add(whiteComputerButton);
-        whiteHumanButton.setSelected(true);
-
-        final ButtonGroup blackGroup = new ButtonGroup();
-        blackGroup.add(blackHumanButton);
-        blackGroup.add(blackComputerButton);
-        blackHumanButton.setSelected(true);
-
-        getContentPane().add(myPanel);
-        myPanel.add(new JLabel("White"));
-        myPanel.add(whiteHumanButton);
-        myPanel.add(whiteComputerButton);
-        myPanel.add(new JLabel("Black"));
-        myPanel.add(blackHumanButton);
-        myPanel.add(blackComputerButton);
-
-        this.searchDepthSpinner = addLabeledSpinner(myPanel, "Search Depth", new SpinnerNumberModel(4, 1, Integer.MAX_VALUE, 1));
-
-        final JButton cancelButton = new JButton("Cancel");
-        final JButton okButton = new JButton("OK");
-
-        okButton.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) {
-                whitePlayerType = whiteComputerButton.isSelected() ? PlayerType.COMPUTER : PlayerType.HUMAN;
-                blackPlayerType = blackComputerButton.isSelected() ? PlayerType.COMPUTER : PlayerType.HUMAN;
-                GameSetup.this.setVisible(false);
+    GameSetup(JFrame frame, boolean modal) {
+        super(frame, "Setup Game", modal);
+        setDefaultCloseOperation(HIDE_ON_CLOSE);
+        JPanel panel = new JPanel(new java.awt.BorderLayout());
+        panel.add(form, java.awt.BorderLayout.CENTER);
+        JPanel buttons = new JPanel();
+        JButton cancel = new JButton("Cancel");
+        cancel.addActionListener(event -> setVisible(false));
+        JButton ok = new JButton("OK");
+        ok.addActionListener(event -> {
+            try {
+                choice = form.read();
+                setVisible(false);
+            } catch (ParseException | IllegalArgumentException error) {
+                JOptionPane.showMessageDialog(this, "Enter a whole search depth of at least 1.",
+                        "Invalid Search Depth", JOptionPane.ERROR_MESSAGE);
             }
         });
-
-        cancelButton.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent e) {
-                System.out.println("Cancel");
-                GameSetup.this.setVisible(false);
-            }
-        });
-
-        myPanel.add(cancelButton);
-        myPanel.add(okButton);
-
-        setLocationRelativeTo(frame);
+        buttons.add(cancel);
+        buttons.add(ok);
+        panel.add(buttons, java.awt.BorderLayout.SOUTH);
+        setContentPane(panel);
+        getRootPane().setDefaultButton(ok);
         pack();
-        setVisible(false);
+        setLocationRelativeTo(frame);
     }
 
-    void promptUser() {
+    /** Cancel/close returns null; edits only reach the controller after OK. */
+    GameController.Settings promptUser(GameController.Settings current) {
+        choice = null;
+        form.load(current);
         setVisible(true);
-        repaint();
+        return choice;
     }
 
-    boolean isAIPlayer(final Player player) {
-        if(player.getAlliance() == Alliance.WHITE) {
-            return getWhitePlayerType() == PlayerType.COMPUTER;
+    static final class SettingsForm extends JPanel {
+        private final JRadioButton whiteHuman = new JRadioButton("Human");
+        private final JRadioButton whiteComputer = new JRadioButton("Computer");
+        private final JRadioButton blackHuman = new JRadioButton("Human");
+        private final JRadioButton blackComputer = new JRadioButton("Computer");
+        private final JSpinner depth = new JSpinner(new SpinnerNumberModel(4, 1, Integer.MAX_VALUE, 1));
+
+        SettingsForm() {
+            super(new GridLayout(0, 1));
+            addSide("White", whiteHuman, whiteComputer, "white");
+            addSide("Black", blackHuman, blackComputer, "black");
+            add(new JLabel("Search Depth"));
+            depth.setName("search-depth");
+            depth.setEditor(new JSpinner.NumberEditor(depth, "0"));
+            ((JSpinner.DefaultEditor) depth.getEditor()).getTextField()
+                    .setFocusLostBehavior(JFormattedTextField.PERSIST);
+            add(depth);
+            load(new GameController.Settings(false, false, 4));
         }
-        return getBlackPlayerType() == PlayerType.COMPUTER;
-    }
 
-    PlayerType getWhitePlayerType() {
-        return this.whitePlayerType;
-    }
+        private void addSide(String label, JRadioButton human, JRadioButton computer, String name) {
+            ButtonGroup group = new ButtonGroup();
+            group.add(human);
+            group.add(computer);
+            human.setName(name + "-human");
+            computer.setName(name + "-computer");
+            add(new JLabel(label));
+            add(human);
+            add(computer);
+        }
 
-    PlayerType getBlackPlayerType() {
-        return this.blackPlayerType;
-    }
+        void load(GameController.Settings settings) {
+            whiteComputer.setSelected(settings.whiteComputer());
+            whiteHuman.setSelected(!settings.whiteComputer());
+            blackComputer.setSelected(settings.blackComputer());
+            blackHuman.setSelected(!settings.blackComputer());
+            depth.setValue(settings.searchDepth());
+            ((JSpinner.DefaultEditor) depth.getEditor()).getTextField().setValue(settings.searchDepth());
+        }
 
-    private static JSpinner addLabeledSpinner(final Container c,
-                                              final String label,
-                                              final SpinnerModel model) {
-        final JLabel l = new JLabel(label);
-        c.add(l);
-        final JSpinner spinner = new JSpinner(model);
-        l.setLabelFor(spinner);
-        c.add(spinner);
-        return spinner;
-    }
-
-    int getSearchDepth() {
-        return (Integer)this.searchDepthSpinner.getValue();
+        GameController.Settings read() throws ParseException {
+            String text = ((JSpinner.DefaultEditor) depth.getEditor()).getTextField().getText().strip();
+            try {
+                int value = Integer.parseInt(text);
+                if (!text.matches("[0-9]+") || value < 1) throw new NumberFormatException();
+                depth.setValue(value);
+                return new GameController.Settings(whiteComputer.isSelected(), blackComputer.isSelected(), value);
+            } catch (NumberFormatException error) {
+                throw new ParseException("Search depth must be a positive whole number", 0);
+            }
+        }
     }
 }

@@ -9,6 +9,8 @@ import engine.board.GameResult;
 import engine.pieces.Piece;
 
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
@@ -71,6 +73,29 @@ public final class GameController {
         return active != null;
     }
 
+    public Settings getSettings() {
+        return settings;
+    }
+
+    public boolean isHumanTurn() {
+        return !settings.isComputer(session.getBoard().currentPlayer().getAlliance())
+                && !session.getResult().isTerminal();
+    }
+
+    /** Destinations for interaction, filtered through the same legality check as a move. */
+    public Set<Integer> legalDestinations(int from) {
+        Board board = session.getBoard();
+        if (from < 0 || from >= BoardUtils.NUM_TILES || !isHumanTurn()) return Set.of();
+        return board.currentPlayer().getLegalMoves().stream()
+                .filter(move -> move.getCurrentCoordinate() == from)
+                .filter(move -> board.currentPlayer().makeMove(move).getMoveStatus().isDone())
+                .map(Move::getDestinationCoordinate).collect(Collectors.toUnmodifiableSet());
+    }
+
+    public boolean canClaimDraw() {
+        return isHumanTurn() && session.canClaimDraw();
+    }
+
     public void loadFen(String text) {
         reset(pgn.FenUtilities.createGameFromFEN(text));
     }
@@ -131,7 +156,7 @@ public final class GameController {
     }
 
     public boolean claimDraw() {
-        if (!session.claimDraw()) return false;
+        if (!canClaimDraw() || !session.claimDraw()) return false;
         suspend();
         listener.onStateChanged(null);
         advanceTurn();

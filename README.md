@@ -48,6 +48,12 @@ PGN preserves starting positions, legal SAN moves, tags and results. Comments, a
 
 See [regression coverage](src/test/README.md) and [implementation progress](docs/PROGRESS.md) for tested behavior and remaining limits.
 
+## Board preferences and menus
+
+Legal-move highlights use validated moves, including castling and en passant. Empty destinations show dots and captures show rings. Preferences provides tile/highlight colour choices, immediate highlight toggling and board flipping. Piece images are cached for board and capture-panel redraws.
+
+Only the original piece set is bundled. Additional artwork, opening-book play and exchange analysis are disabled with explanations until implemented. Evaluate Board and Current State display in the app. Setup Game applies edits after OK; Cancel/close preserves the current configuration. Undo and Claim Draw are enabled only when available; draw claims are limited to human turns.
+
 ## Windows releases
 
 The reproducible artifact from this build is the executable JAR above. Existing `.exe` files and the historical Launch4j log are not regenerated or validated by Maven. A maintained Launch4j configuration, runtime bundling decision, installer/signing process and Windows GUI acceptance checks remain release work; do not treat old executables as builds of the current source.

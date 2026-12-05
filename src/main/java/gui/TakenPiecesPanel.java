@@ -4,16 +4,11 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.GridLayout;
-import java.awt.image.BufferedImage;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-import javax.imageio.ImageIO;
-import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.border.EtchedBorder;
@@ -81,51 +76,13 @@ class TakenPiecesPanel extends JPanel {
         });
         
         for (final Piece takenPiece : whiteTakenPieces) {
-            try {
-                String imagePath = "art/pieces/simple/" + 
-                    takenPiece.getPieceAlliance().toString().substring(0, 1) + 
-                    takenPiece.toString() + ".gif";
-                
-                InputStream imageStream = getClass().getClassLoader().getResourceAsStream(imagePath);
-                if (imageStream == null) {
-                    throw new IOException("Image not found: " + imagePath);
-                }
-        
-                final BufferedImage image = ImageIO.read(imageStream);
-                final ImageIcon icon = new ImageIcon(image);
-                
-                final JLabel imageLabel = new JLabel(new ImageIcon(icon.getImage().getScaledInstance(
-                    icon.getIconWidth() - 15, icon.getIconWidth() - 15, java.awt.Image.SCALE_SMOOTH)));
-                
-                this.northPanel.add(imageLabel);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+            northPanel.add(new JLabel(PieceImages.shared().captured(takenPiece)));
         }
-
         for (final Piece takenPiece : blackTakenPieces) {
-            try {
-                String imagePath = "art/pieces/simple/" + 
-                    takenPiece.getPieceAlliance().toString().substring(0, 1) + 
-                    takenPiece.toString() + ".gif";
-                
-                InputStream imageStream = getClass().getClassLoader().getResourceAsStream(imagePath);
-                if (imageStream == null) {
-                    throw new IOException("Image not found: " + imagePath);
-                }
-        
-                final BufferedImage image = ImageIO.read(imageStream);
-                final ImageIcon icon = new ImageIcon(image);
-                
-                final JLabel imageLabel = new JLabel(new ImageIcon(icon.getImage().getScaledInstance(
-                    icon.getIconWidth() - 15, icon.getIconWidth() - 15, java.awt.Image.SCALE_SMOOTH)));
-                
-                this.southPanel.add(imageLabel);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+            southPanel.add(new JLabel(PieceImages.shared().captured(takenPiece)));
         }
-        
+        revalidate();
+        repaint();
         validate();
     }
 }
