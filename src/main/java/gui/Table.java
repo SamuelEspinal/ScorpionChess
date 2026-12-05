@@ -13,6 +13,8 @@ import java.awt.Toolkit;
 import java.awt.Dimension;
 
 import application.GameSession;
+import application.GameController;
+import java.util.function.Consumer;
 import engine.Player.MoveTransition;
 import engine.Player.Player;
 import engine.Player.ai.AlphaBetaWithMoveOrdering;
@@ -59,8 +61,7 @@ public class Table {
     private String pieceIconPath;
     private boolean highlightLegalMoves;
     private boolean useBook;
-    private MyObservable observable;
-    private AIThinkTank activeAI;
+    private final GameController controller;
 
     private Color lightTileColor = Color.decode("#FFFACD");
     private Color darkTileColor = Color.decode("#593E1A");
@@ -89,9 +90,31 @@ public class Table {
         this.takenPiecesPanel = new TakenPiecesPanel();
         this.debugPanel = new DebugPanel();
         this.boardPanel = new BoardPanel();
-        this.observable = new MyObservable();
-        this.observable.addObserver(new TableGameAIWatcher());
         this.gameSetup = new GameSetup(this.gameFrame, true);
+        this.controller = new GameController(session, this::startSearch, this::choosePromotion,
+                new GameController.Listener() {
+                    @Override
+                    public void onStateChanged(Move move) {
+                        clearSelection();
+                        computerMove = move;
+                        refreshPanels();
+                    }
+
+                    @Override
+                    public void onGameOver(GameController.Outcome outcome, engine.Alliance side) {
+                        JOptionPane.showMessageDialog(gameFrame,
+                                "Game Over: " + side + " is in "
+                                        + (outcome == GameController.Outcome.CHECKMATE ? "checkmate!" : "stalemate!"),
+                                "Game Over", JOptionPane.INFORMATION_MESSAGE);
+                    }
+
+                    @Override
+                    public void onSearchFailed(Throwable error) {
+                        error.printStackTrace();
+                        JOptionPane.showMessageDialog(gameFrame, "The computer could not complete its search.",
+                                "Search Error", JOptionPane.ERROR_MESSAGE);
+                    }
+                });
         this.gameFrame.add(this.takenPiecesPanel, BorderLayout.WEST);
         this.gameFrame.add(this.boardPanel, BorderLayout.CENTER);
         this.gameFrame.add(this.gameHistoryPanel, BorderLayout.EAST);
@@ -145,6 +168,7 @@ public class Table {
 
     public void show() {
         refreshPanels();
+        controller.start();
     }
 
     private void refreshPanels() {
@@ -266,9 +290,13 @@ public class Table {
 
         final JMenuItem setupGameMenuItem = new JMenuItem("Setup Game", KeyEvent.VK_S);
         setupGameMenuItem.addActionListener(e -> {
-            invalidateAISearch();
+            controller.suspend();
+            clearSelection();
             gameSetup.promptUser();
-            setupUpdate(gameSetup);
+            controller.configure(new GameController.Settings(
+                    gameSetup.isAIPlayer(getGameBoard().whitePlayer()),
+                    gameSetup.isAIPlayer(getGameBoard().blackPlayer()),
+                    gameSetup.getSearchDepth()));
         });
         optionsMenu.add(setupGameMenuItem);
 
@@ -375,11 +403,7 @@ public class Table {
     }
 
     private void resetGame() {
-        invalidateAISearch();
-        session.reset(Board.createStandardBoard());
-        computerMove = null;
-        refreshPanels();
-        moveMadeUpdate(PlayerType.HUMAN);
+        controller.reset(Board.createStandardBoard());
     }
 
    /*  private static void loadPGNFile(final File pgnFile) {
@@ -401,47 +425,7 @@ public class Table {
     } */
     
     private void undoLastMove() {
-        invalidateAISearch();
-        session.undoLastMove();
-        computerMove = null;
-        refreshPanels();
-    }
-
-    private void moveMadeUpdate(final PlayerType playerType) {
-        observable.notifyObservers(playerType);
-    }
-
-    private void setupUpdate(final GameSetup gameSetup) {
-        observable.notifyObservers(gameSetup);
-    }
-
-    private static class TableGameAIWatcher implements Observer {
-
-        @Override
-        public void update(final MyObservable o,
-                           final Object arg) {
-
-            if (Table.get().getGameSetup().isAIPlayer(Table.get().getGameBoard().currentPlayer()) &&
-                !Table.get().getGameBoard().currentPlayer().isInCheckMate() &&
-                !Table.get().getGameBoard().currentPlayer().isInStaleMate()) {
-                System.out.println(Table.get().getGameBoard().currentPlayer() + " is set to AI, thinking....");
-                Table.get().startAISearch();
-            }
-
-            if (Table.get().getGameBoard().currentPlayer().isInCheckMate()) {
-                JOptionPane.showMessageDialog(Table.get().getBoardPanel(),
-                        "Game Over: Player " + Table.get().getGameBoard().currentPlayer() + " is in checkmate!", "Game Over",
-                        JOptionPane.INFORMATION_MESSAGE);
-            }
-
-            if (Table.get().getGameBoard().currentPlayer().isInStaleMate()) {
-                JOptionPane.showMessageDialog(Table.get().getBoardPanel(),
-                        "Game Over: Player " + Table.get().getGameBoard().currentPlayer() + " is in stalemate!", "Game Over",
-                        JOptionPane.INFORMATION_MESSAGE);
-            }
-
-        }
-
+        controller.undo();
     }
 
     enum PlayerType {
@@ -449,123 +433,49 @@ public class Table {
         COMPUTER
     }
 
-    private class AIThinkTank extends SwingWorker<Move, String> {
-
-        private final GameSession.Snapshot startingPosition;
-        private final int searchDepth;
-
-        private AIThinkTank(GameSession.Snapshot startingPosition, int searchDepth) {
-            this.startingPosition = startingPosition;
-            this.searchDepth = searchDepth;
-        }
-
-        @Override
-        protected Move doInBackground() {
-            final MoveStrategy strategy = new AlphaBetaWithMoveOrdering(searchDepth, 4);
-            return strategy.execute(startingPosition.board());
-        }
-
-        @Override
-        protected void done() {
-            // A replacement worker owns the session now.
-            if (activeAI != this) {
-                return;
-            }
-            activeAI = null;
-            if (isCancelled() || !session.isCurrent(startingPosition)) {
-                return;
+    private GameController.SearchJob startSearch(Board board, int depth,
+                                                  Consumer<Move> success, Consumer<Throwable> failure) {
+        SwingWorker<Move, Void> worker = new SwingWorker<>() {
+            @Override
+            protected Move doInBackground() {
+                return new AlphaBetaWithMoveOrdering(depth, 4).execute(board);
             }
 
-            try {
-                final Move bestMove = get();
-                if (bestMove == null || bestMove == MoveFactory.getNullMove()) {
-                    return;
+            @Override
+            protected void done() {
+                if (isCancelled()) return;
+                try {
+                    success.accept(get());
+                } catch (java.util.concurrent.CancellationException ignored) {
+                    // A cancelled job has no result to deliver.
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    failure.accept(error);
+                } catch (java.util.concurrent.ExecutionException error) {
+                    failure.accept(error.getCause());
                 }
-                final MoveTransition transition = session.applyMove(bestMove, startingPosition);
-                if (!transition.getMoveStatus().isDone()) {
-                    return;
-                }
-
-                computerMove = bestMove;
-                refreshPanels();
-
-                moveMadeUpdate(PlayerType.COMPUTER);
-
-            } catch (java.util.concurrent.CancellationException ignored) {
-                // Cancellation is an expected outcome.
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            } catch (java.util.concurrent.ExecutionException e) {
-                e.getCause().printStackTrace();
-                JOptionPane.showMessageDialog(
-                        gameFrame,
-                        "The computer could not complete its search.",
-                        "Search Error",
-                        JOptionPane.ERROR_MESSAGE
-                );
             }
-        }
+        };
+        worker.execute();
+        return () -> worker.cancel(true);
     }
 
-    private void invalidateAISearch() {
-        session.invalidatePendingWork();
-        final AIThinkTank previous = activeAI;
-        activeAI = null;
-        if (previous != null) {
-            previous.cancel(true);
-        }
+    private void clearSelection() {
         sourceTile = null;
         humanMovedPiece = null;
     }
 
-    private void startAISearch() {
-        if (activeAI != null) {
-            return;
-        }
-        activeAI = new AIThinkTank(session.snapshot(), gameSetup.getSearchDepth());
-        activeAI.execute();
-    }
-
-    private Move createHumanMove(final int from, final int to) {
-
-        final GameSession.Snapshot startingPosition = session.snapshot();
-        final Board startingBoard = startingPosition.board();
-        final Move candidate = MoveFactory.createMove(startingBoard, from, to);
-        if (!(candidate instanceof Move.PawnPromotion)) {
-            return candidate;
-        }
-
-        // Check legality before asking for a promotion choice.
-        final MoveTransition transition = startingBoard.currentPlayer().makeMove(candidate);
-        if (!transition.getMoveStatus().isDone()) {
-            return MoveFactory.getNullMove();
-        }
-
-        final String[] options = {"Queen", "Rook", "Bishop", "Knight"};
-        final int selection = JOptionPane.showOptionDialog(
-                gameFrame,
-                "Promote pawn to:",
-                "Pawn Promotion",
-                JOptionPane.DEFAULT_OPTION,
-                JOptionPane.QUESTION_MESSAGE,
-                null,
-                options,
-                options[0]
-        );
-
-        if (selection == JOptionPane.CLOSED_OPTION || !session.isCurrent(startingPosition)) {
-            return MoveFactory.getNullMove();
-        }
-
-        final Piece.PieceType promotionType = switch (selection) {
+    private Piece.PieceType choosePromotion(engine.Alliance side) {
+        String[] options = {"Queen", "Rook", "Bishop", "Knight"};
+        int selection = JOptionPane.showOptionDialog(gameFrame, "Promote pawn to:", "Pawn Promotion",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+        return switch (selection) {
             case 0 -> Piece.PieceType.QUEEN;
             case 1 -> Piece.PieceType.ROOK;
             case 2 -> Piece.PieceType.BISHOP;
             case 3 -> Piece.PieceType.KNIGHT;
-            default -> throw new IllegalStateException("Unexpected promotion selection: " + selection);
+            default -> null;
         };
-
-        return MoveFactory.createMove(startingBoard, from, to, promotionType);
     }
 
     private class BoardPanel extends JPanel {
@@ -662,8 +572,6 @@ public class Table {
                         return;
                     }
 
-                    boolean moveMade = false;
-
                     if (isRightMouseButton(event)) {
                         sourceTile = null;
                         humanMovedPiece = null;
@@ -675,20 +583,15 @@ public class Table {
                                 sourceTile = null;
                             }
                         } else {
-                            final Move move = Table.this.createHumanMove(sourceTile.getPiecePosition(), tileId);
-                            final MoveTransition transition = session.applyMove(move);
-                            if (transition.getMoveStatus().isDone()) {
-                                moveMade = true;
-                            }
+                            final MoveTransition transition = controller.playHumanMove(
+                                    sourceTile.getPiecePosition(), tileId);
+                            if (transition.getMoveStatus().isDone()) return;
                             sourceTile = null;
                             humanMovedPiece = null;
                         }
                     }
                     refreshPanels();
 
-                    if (moveMade) {
-                        Table.get().moveMadeUpdate(PlayerType.HUMAN);
-                    }
                 }
 
                 @Override
@@ -819,27 +722,6 @@ public class Table {
         }       
     }
 
-    protected class MyObservable {
-        private final List<Observer> observers = new ArrayList<>();
-    
-        public void addObserver(Observer observer) {
-            observers.add(observer);
-        }
-    
-        public void removeObserver(Observer observer) {
-            observers.remove(observer);
-        }
-    
-        public void notifyObservers(Object arg) {
-            for (Observer observer : observers) {
-                observer.update(this, arg);
-            }
-        }
-    }
-    
-    protected interface Observer {
-        void update(MyObservable o, Object arg);
-    }
 }
 
 

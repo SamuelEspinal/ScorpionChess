@@ -13,11 +13,13 @@ Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [arc
 3. PGN promotion parsing and the engine fixes now have focused regressions. Six new test classes plus fixture support add 155 checks: the complete suite has 185 tests, zero failures/errors/skips. See [test coverage and remaining boundaries](../src/test/README.md).
 4. New finding F12 is fixed: `Player.makeMove()` rejects move objects owned by another board snapshot (and handles null safely). The stale-move regression reproduced a rollback of unrelated knight moves before this fix and passes afterward.
 5. Session extraction is implemented: `application.GameSession` is the sole owner of position, history and revision; Table routes moves, undo, reset and stale-result acceptance through it. Immutable history lists replace Table.MoveLog in panels/export.
-6. All 206 tests pass, including 21 session cases. Next: extract worker/dialog orchestration into a controller so ownership and notification wiring can be tested; production FEN/PGN and broader draw-state work remain.
+6. Session checkpoint `9e0bbfa` was committed and pushed to `feat/chess-bugfix-checkpoint` as requested, retaining the documentation exclusions.
+7. Continued with GameController extraction: search ownership, cancellation, turn advancement, promotion acceptance and terminal notification policies are outside Swing. Table supplies worker/dialog/listener adapters; legacy observer/AIThinkTank coordination is removed.
+8. All 237 tests pass with headless mode enabled, including 31 new controller checks and all 21 session checks; JAR packaging passes. The user requested a controller checkpoint commit/push, then a separate shared-result/position-metadata increment with its own tested commit/push. Thin native Swing wiring and build/CI work remain tracked below.
 
 Working arrangement: explain concrete edits in chat; the user normally changes application code. Direct edits are appropriate when explicitly requested. The user requested this progress document and previously authorized the castling alignment. Routine manual testing assignments are not part of the workflow.
 
-The user authorized writing regression tests, fixing stale-move validation, and performing the session refactor directly, then requested a checkpoint commit/push on `feat/chess-bugfix-checkpoint` before continuing with controller extraction. This checkpoint contains the tested session refactor and regression suite.
+The user authorized direct implementation and separate tested checkpoint commits/pushes for the controller and the next result/position-metadata step on this branch. Session checkpoint `9e0bbfa` is already pushed; the controller is being saved as the next checkpoint before result-state work.
 
 ## Status meanings
 
@@ -36,15 +38,15 @@ No roadmap phase is complete yet. Some immediate fixes span phases 1, 2, and 3; 
 | F1 — Search depth | Implemented and regression-tested | Reached depths 1–4, nonpositive input rejection, independent unpruned score comparisons for White/Black/endgame cases pass; depth decrement and spinner minimum repaired | Additional tactical fixtures and stronger-search work remain future extensions |
 | F2 — Broken FEN commands | Implemented containment | FEN import/export menu actions disabled and destructive placeholder import removed; real codecs remain outstanding | Automated confirmation that disabled/unimplemented import cannot change the session; later codec round trips |
 | F3 — Undo state loss | Implemented and regression-tested | Exact restoration passes for ordinary moves/captures, pawn jumps, both castles/colours, en passant, promotions, previous transitions, and repeated engine history; en-passant expiry and pin cases also pass | Session/UI history entry removal remains an application-boundary check |
-| F4 — Stale AI results | Session acceptance and search cancellation verified | GameSession rejects obsolete/duplicate/foreign-session tokens, including when undo restores the same board object; Table AI commits through that boundary. Search interruption and F12 regressions pass | Actual Swing worker ownership, overlapping notification and callback integration tests |
+| F4 — Stale AI results | Controller/session policies regression-tested | Exclusive active-job ownership, captured settings, revoked ownership before cancel, obsolete success/error suppression, duplicate/illegal-result rejection and turn chaining pass with manual completions. Session/search cancellation checks also pass | Thin SwingWorker adapter/native event-thread integration |
 | F5 — Bitboard blockers | Deferred | Experimental code remains disconnected; constructor, primitive mutation, shifts, indexing, lists, history, hashing, magics, and generator issues remain | Full state invariants, attack oracle comparisons, make/unmake, hash parity, and perft before integration |
 | F6 — Castling rights | Implemented and regression-tested | 58 checks cover rights combinations, original/moved/returning king and rook, missing/wrong rooks, blockers, attacked paths and pawn attacks, relocation and rights after castling | General attack-map redesign remains separate work; perft also passes the tested fixtures |
 | F7 — PGN and promotion | Partially implemented; promotion/session regressions pass | 23 promotion checks and session token checks pass; PGN export now accepts a plain history list without a GUI dependency | Real chooser cancel/stale-dialog wiring, full FEN/PGN round trips, general malformed input, ambiguity, result/root-position handling |
 | F8 — Terminal/draw state | Partially implemented; terminal regressions pass | 15 checks cover both-colour mate/stalemate, exact draw scoring, score perspective, bounded mate preference and terminal search; evaluator guards present | Shared result model, counters, repetition, claimable/automatic draw policies, and dead-position handling remain |
 | F9 — Mutable snapshots | Implemented and regression-tested | Builder reuse cannot change prior board/piece/move data; stored collections reject mutation and detached combined collections do not affect positions | Preserve these invariants in future state-model changes |
-| F10 — UI/control gaps | Partially implemented | AI safeguards, duplicate undo-log deletion, successful-human-move notifications, and empty-log guard implemented | Focused notification/empty-log checks, reset/selection consistency, legal highlights, disconnected debug events, inactive preferences/book options, asset caching/stream handling |
+| F10 — UI/control gaps | Partially implemented; controller notifications verified | Human/AI terminal notification order and deduplication, invalid-move silence, chooser cancel/stale/illegal cases, reset/undo turn scheduling pass. Table clears selection and renders controller events | Thin native Swing/menu wiring, legal highlights, disconnected debug events, inactive preferences/book options, asset caching/stream handling |
 | F11 — Build/release process | Partially implemented | Project documentation and 185-test suite now exist; test instructions/coverage documented in src/test/README.md | Wrapper, UTF-8, Java release/toolchain enforcement, CI, packaged startup, release metadata and EXE process, dependency review |
-| F12 — Stale move context (found during regression work) | Fixed and regression-tested | Player rejects null or different-board move objects before candidate membership/execution. Prevents old moves from returning positions that lose intervening moves | UI lifecycle guards still need their own deterministic tests |
+| F12 — Stale move context (found during regression work) | Fixed and regression-tested | Player rejects null or different-board move objects; controller/session stale-result cases also pass | Preserve these layered checks in future engine/UI changes |
 
 The duplicate undo-history removal was discovered during implementation: removing by index and then by move equality could delete an older equivalent move. GameSession now owns undo; its repeated-equivalent-move regression verifies that exactly one entry is removed.
 
@@ -67,6 +69,7 @@ Castling condition alignment preserves the existing attack-detection approach. G
 | Full regression suite after F12 fix: `mvn -o test` | 185 passed, zero failures/errors/skips | Six new classes, 155 additional checks. Log: `target/regression-suite.log`. GUI event/dialog ownership tests remain outstanding; no placeholder or skipped tests claim that coverage |
 | Session refactor: `mvn -o verify` | 206 passed, zero failures/errors/skips; shaded JAR built | 21 new GameSession cases cover state/history commits, stale/duplicate/foreign tokens, reset/undo/settings, cancellation inputs and Swing-independent export. Log: `target/session-refactor-verification.log` |
 | Explicit headless session run | 21 passed, zero failures/errors/skips | `mvn -o -Dtest=TestGameSession -DargLine=-Djava.awt.headless=true test`; no JFrame or Table instance needed. Log: `target/session-headless-tests.log` |
+| Controller extraction: full headless verify | 237 passed, zero failures/errors/skips; shaded JAR built | `mvn -o -DargLine=-Djava.awt.headless=true verify`. Includes 31 controller checks using callback/chooser fakes. Log: `target/controller-verification.log` |
 
 The old promotion test now applies its third move through that move's actual current position, rather than the original board's player, and asserts the resulting pieces. The stale-move test separately verifies that the wrong-position call is rejected.
 
@@ -92,10 +95,10 @@ The [original probe output](audit/observed-results.txt) records pre-fix behavior
 
 ### Phase 2 — Session control and AI lifecycle
 
-- Search interruption/cancellation and session acceptance rules are verified; Swing worker orchestration still needs deterministic integration tests.
+- Search interruption, session acceptance and controller job/dialog policies have deterministic passing tests. Native Swing adapters remain integration coverage work.
 - Verify implemented human game-over and empty-history edits with focused automated checks.
-- GameSession extracted and connected to Table for move, undo, reset and settings invalidation. Extract GameController next; import will use the same session boundary when implemented.
-- Introduce typed state/progress events and connect debug feedback.
+- GameSession and GameController extracted and connected to Table; import will use the same boundary when implemented.
+- Typed listener callbacks replace Table's custom observer mechanism for state, terminal outcome and search errors; connect search progress/debug feedback later.
 - Resolve remaining selection/reset, legal-highlight, inactive-option, and resource-handling issues.
 
 ### Phase 3 — Position and game files
