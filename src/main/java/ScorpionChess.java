@@ -3,6 +3,6 @@ import gui.Table;
 
 public class ScorpionChess {
     public static void main(String[] args) {
-        Table.get().show();
+        javax.swing.SwingUtilities.invokeLater(() -> Table.get().show());
     }
 }

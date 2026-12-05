@@ -18,48 +18,57 @@ public class WhitePlayer extends Player{
     public WhitePlayer(final Board board, 
                        final Collection<Move> whiteStandardLegalMoves,
                        final Collection<Move> blackStandardLegalMoves) {
-
         super(board, whiteStandardLegalMoves, blackStandardLegalMoves);
     }
 
     @Override
     protected Collection<Move> calculateKingCastles(final Collection<Move> playerLegals,
                                                     final Collection<Move> opponentLegals) {
-
-        if(!hasCastleOpportunities()) {
+        if (!hasCastleOpportunities()
+                || !this.playerKing.isFirstMove()
+                || this.playerKing.getPiecePosition() != 60) {
             return Collections.emptyList();
         }
 
         final List<Move> kingCastles = new ArrayList<>();
 
-        if(this.playerKing.isFirstMove() && this.playerKing.getPiecePosition() == 60 && !this.isInCheck()) {
-            //whites king side castle
-            if(this.board.getPiece(61) == null && this.board.getPiece(62) == null) {
-                final Piece kingSideRook = this.board.getPiece(63);
-                if(kingSideRook != null && kingSideRook.isFirstMove()) {
-                    if(Player.calculateAttacksOnTile(61, opponentLegals).isEmpty() &&
-                       Player.calculateAttacksOnTile(62, opponentLegals).isEmpty() &&
-                       kingSideRook.getPieceType() == ROOK) {
-                        if(!BoardUtils.isKingPawnTrap(this.board, this.playerKing, 52)) {
-                            kingCastles.add(new KingSideCastleMove(this.board, this.playerKing, 62, (Rook) kingSideRook, kingSideRook.getPiecePosition(), 61));
-                        }
-                    }
-                }
-            }
-            //whites queen side castle
-            if(this.board.getPiece(59) == null && this.board.getPiece(58) == null &&
-               this.board.getPiece(57) == null) {
-                final Piece queenSideRook = this.board.getPiece(56);
-                if(queenSideRook != null && queenSideRook.isFirstMove()) {
-                    if(Player.calculateAttacksOnTile(58, opponentLegals).isEmpty() &&
-                       Player.calculateAttacksOnTile(59, opponentLegals).isEmpty() && queenSideRook.getPieceType() == ROOK) {
-                        if(!BoardUtils.isKingPawnTrap(this.board, this.playerKing, 52)) {
-                            kingCastles.add(new QueenSideCastleMove(this.board, this.playerKing, 58, (Rook) queenSideRook, queenSideRook.getPiecePosition(), 59));
-                        }
-                    }
-                }
+        // Kingside castling
+        if (this.playerKing.isKingSideCastleCapable()
+                && this.board.getPiece(61) == null
+                && this.board.getPiece(62) == null) {
+            final Piece kingSideRook = this.board.getPiece(63);
+            if (kingSideRook != null
+                    && kingSideRook.getPieceAlliance() == getAlliance()
+                    && kingSideRook.isFirstMove()
+                    && kingSideRook.getPieceType() == ROOK
+                    && Player.calculateAttacksOnTile(61, opponentLegals).isEmpty()
+                    && Player.calculateAttacksOnTile(62, opponentLegals).isEmpty()
+                    && !BoardUtils.isKingPawnTrap(this.board, this.playerKing, 52)) {
+                kingCastles.add(new KingSideCastleMove(
+                        this.board, this.playerKing, 62,
+                        (Rook) kingSideRook, kingSideRook.getPiecePosition(), 61));
             }
         }
+
+        // Queenside castling
+        if (this.playerKing.isQueenSideCastleCapable()
+                && this.board.getPiece(59) == null
+                && this.board.getPiece(58) == null
+                && this.board.getPiece(57) == null) {
+            final Piece queenSideRook = this.board.getPiece(56);
+            if (queenSideRook != null
+                    && queenSideRook.getPieceAlliance() == getAlliance()
+                    && queenSideRook.isFirstMove()
+                    && queenSideRook.getPieceType() == ROOK
+                    && Player.calculateAttacksOnTile(59, opponentLegals).isEmpty()
+                    && Player.calculateAttacksOnTile(58, opponentLegals).isEmpty()
+                    && !BoardUtils.isKingPawnTrap(this.board, this.playerKing, 52)) {
+                kingCastles.add(new QueenSideCastleMove(
+                        this.board, this.playerKing, 58,
+                        (Rook) queenSideRook, queenSideRook.getPiecePosition(), 59));
+            }
+        }
+
         return Collections.unmodifiableList(kingCastles);
     }
 

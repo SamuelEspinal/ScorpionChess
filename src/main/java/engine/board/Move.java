@@ -95,10 +95,7 @@ public abstract class Move {
     }
 
     public Board undo() {
-        final Board.Builder builder = new Builder();
-        this.board.getAllPieces().forEach(builder::setPiece);
-        builder.setMoveMaker(this.board.currentPlayer().getAlliance());
-        return builder.build();
+        return this.board;
     }
 
     String disambiguationFile() {
@@ -136,8 +133,7 @@ public abstract class Move {
 
     }
 
-    public static class PawnPromotion
-            extends PawnMove {
+    public static class PawnPromotion extends PawnMove {
 
         final Move decoratedMove;
         final Pawn promotedPawn;
@@ -193,6 +189,9 @@ public abstract class Move {
                    BoardUtils.INSTANCE.getPositionAtCoordinate(this.destinationCoordinate) + "=" + this.promotionPiece.getPieceType();
         }
 
+        public Piece.PieceType getPromotionPieceType() {
+            return this.promotionPiece.getPieceType();
+        }
     }
 
     public static class MajorMove
@@ -309,16 +308,6 @@ public abstract class Move {
             builder.setMoveTransition(this);
             return builder.build();
         }
-
-        @Override
-        public Board undo() {
-            final Board.Builder builder = new Builder();
-            this.board.getAllPieces().forEach(builder::setPiece);
-            builder.setEnPassantPawn((Pawn)this.getAttackedPiece());
-            builder.setMoveMaker(this.board.currentPlayer().getAlliance());
-            return builder.build();
-        }
-
     }
 
     public static class PawnJump
@@ -565,14 +554,24 @@ public abstract class Move {
             return MoveUtils.NULL_MOVE;
         }
 
-        public static Move createMove(final Board board,
-                                      final int currentCoordinate,
-                                      final int destinationCoordinate) {
+        public static Move createMove(final Board board, final int currentCoordinate, final int destinationCoordinate) {
+            return createMove(board, currentCoordinate, destinationCoordinate, Piece.PieceType.QUEEN);
+        }
+
+        public static Move createMove(
+                final Board board,
+                final int currentCoordinate,
+                final int destinationCoordinate,
+                final Piece.PieceType promotionType) {
+
             for (final Move move : board.getAllLegalMoves()) {
-                if (move.getCurrentCoordinate() == currentCoordinate &&
-                    move.getDestinationCoordinate() == destinationCoordinate) {
-                    return move;
+                if (move.getCurrentCoordinate() != currentCoordinate || move.getDestinationCoordinate() != destinationCoordinate) {
+                    continue;
                 }
+                if (move instanceof PawnPromotion promotion && promotion.getPromotionPieceType() != promotionType) {
+                    continue;
+                }
+                return move;
             }
             return MoveUtils.NULL_MOVE;
         }

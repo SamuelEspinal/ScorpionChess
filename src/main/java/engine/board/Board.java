@@ -30,9 +30,9 @@ public final class Board {
     private static final Board STANDARD_BOARD = createStandardBoardImpl();
 
     private Board(final Builder builder) {
-        this.boardConfig = Collections.unmodifiableMap(builder.boardConfig);
-        this.whitePieces = calculateActivePieces(builder, Alliance.WHITE);
-        this.blackPieces = calculateActivePieces(builder, Alliance.BLACK);
+        this.boardConfig = Collections.unmodifiableMap(new HashMap<>(builder.boardConfig));
+        this.whitePieces = Collections.unmodifiableCollection(calculateActivePieces(builder, Alliance.WHITE));
+        this.blackPieces = Collections.unmodifiableCollection(calculateActivePieces(builder, Alliance.BLACK));
         this.enPassantPawn = builder.enPassantPawn;
         final Collection<Move> whiteStandardMoves = calculateLegalMoves(this.whitePieces);
         final Collection<Move> blackStandardMoves = calculateLegalMoves(this.blackPieces);

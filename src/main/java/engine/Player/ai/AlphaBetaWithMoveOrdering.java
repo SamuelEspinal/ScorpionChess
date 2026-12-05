@@ -59,6 +59,9 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
 
     public AlphaBetaWithMoveOrdering(final int searchDepth,
                                      final int quiescenceFactor) {
+        if (searchDepth < 1) {
+            throw new IllegalArgumentException("Search depth must be at least 1");
+        }
         this.evaluator = StandardBoardEvaluator.get();
         this.searchDepth = searchDepth;
         this.quiescenceFactor = quiescenceFactor;
@@ -80,6 +83,7 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
 
     @Override
     public Move execute(final Board board) {
+        checkSearchCancelled();
         final long startTime = System.currentTimeMillis();
         final Player currentPlayer = board.currentPlayer();
         final Alliance alliance = currentPlayer.getAlliance();
@@ -92,6 +96,7 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
         System.out.println(board.currentPlayer() + " THINKING with depth = " + this.searchDepth);
         System.out.println("\tOrdered moves! : " + this.moveSorter.sort(board.currentPlayer().getLegalMoves()));
         for (final Move move : this.moveSorter.sort(board.currentPlayer().getLegalMoves())) {
+            checkSearchCancelled();
             final MoveTransition moveTransition = board.currentPlayer().makeMove(move);
             this.quiescenceCount = 0;
             final String s;
@@ -112,7 +117,6 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
                 }
                 final String quiescenceInfo = " [h: " +highestSeenValue+ " l: " +lowestSeenValue+ "] q: " +this.quiescenceCount;
                 s = "\t" + toString() + "(" +this.searchDepth+ "), m: (" +moveCounter+ "/" +numMoves+ ") " + move + ", best:  " + bestMove
-
                         + quiescenceInfo + ", t: " +calculateTimeTaken(candidateMoveStartTime, System.nanoTime());
                 notifyMoveEvaluated(s);
             } else {
@@ -136,6 +140,7 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
                    final int depth,
                    final int highest,
                    final int lowest) {
+        checkSearchCancelled();
         if (depth == 0 || BoardUtils.isEndGame(board)) {
             this.boardsEvaluated++;
             return this.evaluator.evaluate(board, depth);
@@ -144,8 +149,9 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
         for (final Move move : this.moveSorter.sort((board.currentPlayer().getLegalMoves()))) {
             final MoveTransition moveTransition = board.currentPlayer().makeMove(move);
             if (moveTransition.getMoveStatus().isDone()) {
-                currentHighest = Math.max(currentHighest, min(moveTransition.getToBoard(),
-                        calculateQuiescenceDepth(board, depth), currentHighest, lowest));
+                currentHighest = Math.max(
+                        currentHighest,
+                        min(moveTransition.getToBoard(), depth - 1, currentHighest, lowest));
                 if (lowest <= currentHighest) {
                     this.cutOffsProduced++;
                     break;
@@ -159,6 +165,7 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
                    final int depth,
                    final int highest,
                    final int lowest) {
+        checkSearchCancelled();
         if (depth == 0 || BoardUtils.isEndGame(board)) {
             this.boardsEvaluated++;
             return this.evaluator.evaluate(board, depth);
@@ -167,8 +174,9 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
         for (final Move move : this.moveSorter.sort((board.currentPlayer().getLegalMoves()))) {
             final MoveTransition moveTransition = board.currentPlayer().makeMove(move);
             if (moveTransition.getMoveStatus().isDone()) {
-                currentLowest = Math.min(currentLowest, max(moveTransition.getToBoard(),
-                        calculateQuiescenceDepth(board, depth), highest, currentLowest));
+                currentLowest = Math.min(
+                        currentLowest,
+                        max(moveTransition.getToBoard(), depth - 1, highest, currentLowest));
                 if (currentLowest <= highest) {
                     this.cutOffsProduced++;
                     break;
@@ -176,33 +184,6 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
             }
         }
         return currentLowest;
-    }
-
-    private int calculateQuiescenceDepth(final Board toBoard,
-                                         final int depth) {
-
-        boolean CalcSwitch = false;
-        if(CalcSwitch) {
-            if(depth == 1 && this.quiescenceCount < MAX_QUIESCENCE) {
-                int activityMeasure = 0;
-                if (toBoard.currentPlayer().isInCheck()) {
-                    activityMeasure += 1;
-                }
-                for(final Move move: BoardUtils.lastNMoves(toBoard, 2)) {
-                    if(move.isAttack()) {
-                        activityMeasure += 1;
-                    }
-                }
-                if(activityMeasure >= 2) {
-                    this.quiescenceCount++;
-                    return 2;
-                }
-            }
-            return depth - 1;
-        } else {
-            return 0;
-        }                      
-        
     }
 
     private static String calculateTimeTaken(final long start, final long end) {
@@ -231,6 +212,12 @@ public class AlphaBetaWithMoveOrdering implements MoveStrategy {
     private void notifyBestMoveSelected(Move bestMove) {
         for (AlphaBetaObserver observer : observers) {
             observer.onBestMoveSelected(bestMove);
+        }
+    }
+
+    private static void checkSearchCancelled() {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new java.util.concurrent.CancellationException("Search cancelled");
         }
     }
 }

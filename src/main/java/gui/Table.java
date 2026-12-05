@@ -60,6 +60,8 @@ public class Table {
     private boolean highlightLegalMoves;
     private boolean useBook;
     private MyObservable observable;
+    private AIThinkTank activeAI;
+    private long gameRevision;
 
     private Color lightTileColor = Color.decode("#FFFACD");
     private Color darkTileColor = Color.decode("#593E1A");
@@ -182,35 +184,12 @@ public class Table {
         });
         //filesMenu.add(openPGN);
 
-        final JMenuItem openFEN = new JMenuItem("Load FEN File", KeyEvent.VK_F);
-        openFEN.addActionListener(e -> {
-            String fenString = JOptionPane.showInputDialog("Input FEN");
-            if(fenString != null) {
-                undoAllMoves();
-                //chessBoard = FenUtilities.createGameFromFEN(fenString);
-                Table.get().getBoardPanel().drawBoard(chessBoard);
-            }
-        });
+        final JMenuItem openFEN = new JMenuItem("Load FEN — Coming Soon", KeyEvent.VK_F);
+        openFEN.setEnabled(false);
         filesMenu.add(openFEN);
 
-        final JMenuItem saveToFEN = new JMenuItem("Export Game as Fen", KeyEvent.VK_S);
-        saveToFEN.addActionListener(e -> {
-            final JFileChooser chooser = new JFileChooser();
-            chooser.setFileFilter(new FileFilter() {
-                @Override
-                public String getDescription() {
-                    return ".fen";
-                }
-                @Override
-                public boolean accept(final File file) {
-                    return file.isDirectory() || file.getName().toLowerCase().endsWith("fen");
-                }
-            });
-            final int option = chooser.showSaveDialog(Table.get().getGameFrame());
-            if (option == JFileChooser.APPROVE_OPTION) {
-                saveFENFile(chooser.getSelectedFile());
-            }
-        });
+        final JMenuItem saveToFEN = new JMenuItem("Export FEN — Coming Soon", KeyEvent.VK_S);
+        saveToFEN.setEnabled(false);
         filesMenu.add(saveToFEN);
 
 
@@ -259,11 +238,11 @@ public class Table {
 
         final JMenuItem escapeAnalysis = new JMenuItem("Escape Analysis Score", KeyEvent.VK_S);
         escapeAnalysis.addActionListener(e -> {
-            final Move lastMove = moveLog.getMoves().get(moveLog.size() - 1);
-            if(lastMove != null) {
-                System.out.println(MoveUtils.exchangeScore(lastMove));
+            if (moveLog.size() == 0) {
+                return;
             }
-
+            final Move lastMove = moveLog.getMoves().get(moveLog.size() - 1);
+            System.out.println(MoveUtils.exchangeScore(lastMove));
         });
         optionsMenu.add(escapeAnalysis);
 
@@ -286,8 +265,9 @@ public class Table {
 
         final JMenuItem setupGameMenuItem = new JMenuItem("Setup Game", KeyEvent.VK_S);
         setupGameMenuItem.addActionListener(e -> {
-            Table.get().getGameSetup().promptUser();
-            Table.get().setupUpdate(Table.get().getGameSetup());
+            invalidateAISearch();
+            gameSetup.promptUser();
+            setupUpdate(gameSetup);
         });
         optionsMenu.add(setupGameMenuItem);
 
@@ -403,6 +383,7 @@ public class Table {
 
      
     private void undoAllMoves() {
+        invalidateAISearch();
         for(int i = Table.get().getMoveLog().size() - 1; i >= 0; i--) {
             final Move lastMove = Table.get().getMoveLog().removeMove(Table.get().getMoveLog().size() - 1);
             this.chessBoard = this.chessBoard.currentPlayer().unMakeMove(lastMove).getToBoard();
@@ -432,21 +413,12 @@ public class Table {
             e.printStackTrace();
         }
     } */
-
-    private static void saveFENFile(final File fenFile) {
-        try {
-            //FenUtilities.saveFENToFile(fenFile, Table.INSTANCE.getGameBoard());
-        }
-        catch (final Exception e) {
-            e.printStackTrace();
-        }
-    }
     
     private void undoLastMove() {
+        invalidateAISearch();
         final Move lastMove = Table.get().getMoveLog().removeMove(Table.get().getMoveLog().size() - 1);
         this.chessBoard = this.chessBoard.currentPlayer().unMakeMove(lastMove).getToBoard();
         this.computerMove = null;
-        Table.get().getMoveLog().removeMove(lastMove);
         Table.get().getGameHistoryPanel().redo(chessBoard, Table.get().getMoveLog());
         Table.get().getTakenPiecesPanel().redo(Table.get().getMoveLog());
         Table.get().getBoardPanel().drawBoard(chessBoard);
@@ -471,8 +443,7 @@ public class Table {
                 !Table.get().getGameBoard().currentPlayer().isInCheckMate() &&
                 !Table.get().getGameBoard().currentPlayer().isInStaleMate()) {
                 System.out.println(Table.get().getGameBoard().currentPlayer() + " is set to AI, thinking....");
-                final AIThinkTank thinkTank = new AIThinkTank();
-                thinkTank.execute();
+                Table.get().startAISearch();
             }
 
             if (Table.get().getGameBoard().currentPlayer().isInCheckMate()) {
@@ -496,44 +467,135 @@ public class Table {
         COMPUTER
     }
 
-    private static class AIThinkTank extends SwingWorker<Move, String> {
+    private class AIThinkTank extends SwingWorker<Move, String> {
 
-        private AIThinkTank() {
+        private final Board startingBoard;
+        private final int searchDepth;
+        private final long startingRevision;
+
+        private AIThinkTank(
+                final Board startingBoard,
+                final int searchDepth,
+                final long startingRevision) {
+            this.startingBoard = startingBoard;
+            this.searchDepth = searchDepth;
+            this.startingRevision = startingRevision;
         }
 
         @Override
         protected Move doInBackground() {
-            final Move bestMove;
-            final int quiescenceFactor = 4; // Example value, adjust based on your needs
-            //GARBAGE DONT USE THIS GUY BELOW
-            final MoveStrategy strategy = new AlphaBetaWithMoveOrdering(Table.get().getGameSetup().getSearchDepth(), quiescenceFactor);
-            
-            //THIS GUY CHILL
-            //final MoveStrategy miniMax = new MiniMax(Table.get().getGameSetup().getSearchDepth());
-
-            //TRYING TO USE THIS GUY
-            //final MoveStrategy StockAlphaBeta = new StockAlphaBeta(Table.get().getGameSetup().getSearchDepth());
-            //strategy.addObserver(Table.get().getDebugPanel());
-            bestMove = strategy.execute(Table.get().getGameBoard());
-            return bestMove;
+            final MoveStrategy strategy = new AlphaBetaWithMoveOrdering(searchDepth, 4);
+            return strategy.execute(startingBoard);
         }
 
         @Override
-        public void done() {
+        protected void done() {
+            // A replacement worker owns the session now.
+            if (activeAI != this) {
+                return;
+            }
+            activeAI = null;
+            if (isCancelled() || gameRevision != startingRevision || chessBoard != startingBoard) {
+                return;
+            }
+
             try {
                 final Move bestMove = get();
-                Table.get().updateComputerMove(bestMove);
-                Table.get().updateGameBoard(Table.get().getGameBoard().currentPlayer().makeMove(bestMove).getToBoard());
-                Table.get().getMoveLog().addMove(bestMove);
-                Table.get().getGameHistoryPanel().redo(Table.get().getGameBoard(), Table.get().getMoveLog());
-                Table.get().getTakenPiecesPanel().redo(Table.get().getMoveLog());
-                Table.get().getBoardPanel().drawBoard(Table.get().getGameBoard());
-                Table.get().getDebugPanel().redo();
-                Table.get().moveMadeUpdate(PlayerType.COMPUTER);
-            } catch (final Exception e) {
-                e.printStackTrace();
+                if (bestMove == null || bestMove == MoveFactory.getNullMove()) {
+                    return;
+                }
+                final MoveTransition transition = chessBoard.currentPlayer().makeMove(bestMove);
+                if (!transition.getMoveStatus().isDone()) {
+                    return;
+                }
+
+                chessBoard = transition.getToBoard();
+                gameRevision++;
+                computerMove = bestMove;
+                moveLog.addMove(bestMove);
+
+                gameHistoryPanel.redo(chessBoard, moveLog);
+                takenPiecesPanel.redo(moveLog);
+                boardPanel.drawBoard(chessBoard);
+                debugPanel.redo();
+
+                moveMadeUpdate(PlayerType.COMPUTER);
+
+            } catch (java.util.concurrent.CancellationException ignored) {
+                // Cancellation is an expected outcome.
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (java.util.concurrent.ExecutionException e) {
+                e.getCause().printStackTrace();
+                JOptionPane.showMessageDialog(
+                        gameFrame,
+                        "The computer could not complete its search.",
+                        "Search Error",
+                        JOptionPane.ERROR_MESSAGE
+                );
             }
         }
+    }
+
+    private void invalidateAISearch() {
+        gameRevision++;
+        final AIThinkTank previous = activeAI;
+        activeAI = null;
+        if (previous != null) {
+            previous.cancel(true);
+        }
+        sourceTile = null;
+        humanMovedPiece = null;
+    }
+
+    private void startAISearch() {
+        if (activeAI != null) {
+            return;
+        }
+        activeAI = new AIThinkTank(chessBoard, gameSetup.getSearchDepth(), gameRevision);
+        activeAI.execute();
+    }
+
+    private Move createHumanMove(final int from, final int to) {
+
+        final Board startingBoard = chessBoard;
+        final long startingRevision = gameRevision;
+        final Move candidate = MoveFactory.createMove(startingBoard, from, to);
+        if (!(candidate instanceof Move.PawnPromotion)) {
+            return candidate;
+        }
+
+        // Check legality before asking for a promotion choice.
+        final MoveTransition transition = startingBoard.currentPlayer().makeMove(candidate);
+        if (!transition.getMoveStatus().isDone()) {
+            return MoveFactory.getNullMove();
+        }
+
+        final String[] options = {"Queen", "Rook", "Bishop", "Knight"};
+        final int selection = JOptionPane.showOptionDialog(
+                gameFrame,
+                "Promote pawn to:",
+                "Pawn Promotion",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]
+        );
+
+        if (selection == JOptionPane.CLOSED_OPTION || chessBoard != startingBoard || gameRevision != startingRevision) {
+            return MoveFactory.getNullMove();
+        }
+
+        final Piece.PieceType promotionType = switch (selection) {
+            case 0 -> Piece.PieceType.QUEEN;
+            case 1 -> Piece.PieceType.ROOK;
+            case 2 -> Piece.PieceType.BISHOP;
+            case 3 -> Piece.PieceType.KNIGHT;
+            default -> throw new IllegalStateException("Unexpected promotion selection: " + selection);
+        };
+
+        return MoveFactory.createMove(startingBoard, from, to, promotionType);
     }
 
     private class BoardPanel extends JPanel {
@@ -656,6 +718,8 @@ public class Table {
                         return;
                     }
 
+                    boolean moveMade = false;
+
                     if (isRightMouseButton(event)) {
                         sourceTile = null;
                         humanMovedPiece = null;
@@ -667,26 +731,26 @@ public class Table {
                                 sourceTile = null;
                             }
                         } else {
-                            final Move move = MoveFactory.createMove(chessBoard, sourceTile.getPiecePosition(),
-                                    tileId);
+                            final Move move = Table.this.createHumanMove(sourceTile.getPiecePosition(), tileId);
                             final MoveTransition transition = chessBoard.currentPlayer().makeMove(move);
                             if (transition.getMoveStatus().isDone()) {
                                 chessBoard = transition.getToBoard();
+                                gameRevision++;
                                 moveLog.addMove(move);
+                                moveMade = true;
                             }
                             sourceTile = null;
                             humanMovedPiece = null;
                         }
                     }
-                    SwingUtilities.invokeLater(() -> {
-                        gameHistoryPanel.redo(chessBoard, moveLog);
-                        takenPiecesPanel.redo(moveLog);
-                        if(gameSetup.isAIPlayer(chessBoard.currentPlayer())) {
-                            Table.get().moveMadeUpdate(PlayerType.HUMAN);
-                        }
-                        boardPanel.drawBoard(chessBoard);
-                        debugPanel.redo();
-                    });
+                    gameHistoryPanel.redo(chessBoard, moveLog);
+                    takenPiecesPanel.redo(moveLog);
+                    boardPanel.drawBoard(chessBoard);
+                    debugPanel.redo();
+
+                    if (moveMade) {
+                        Table.get().moveMadeUpdate(PlayerType.HUMAN);
+                    }
                 }
 
                 @Override

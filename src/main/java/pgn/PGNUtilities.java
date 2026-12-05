@@ -12,7 +12,7 @@ import engine.board.BoardUtils;
 import engine.board.Move;
 import engine.board.Move.MoveFactory;
 //import engine.board.Move.MoveStatus;
-//import engine.pieces.Piece;
+import engine.pieces.Piece;
 import gui.Table.MoveLog;
 
 import java.util.*;
@@ -40,8 +40,8 @@ public class PGNUtilities {
     private static final Pattern PAWN_ATTACK_MOVE = Pattern.compile("(^[a-h])(x)([a-h][0-8])(\\+)?(#)?$");
     private static final Pattern PLAIN_MAJOR_MOVE = Pattern.compile("^(B|N|R|Q|K)([a-h]|[1-8])?([a-h][0-8])(\\+)?(#)?$");
     private static final Pattern MAJOR_ATTACK_MOVE = Pattern.compile("^(B|N|R|Q|K)([a-h]|[1-8])?(x)([a-h][0-8])(\\+)?(#)?$");
-    private static final Pattern PLAIN_PAWN_PROMOTION_MOVE = Pattern.compile("(.*?)=(.*?)");
-    private static final Pattern ATTACK_PAWN_PROMOTION_MOVE = Pattern.compile("(.*?)x(.*?)=(.*?)");
+    private static final Pattern PLAIN_PAWN_PROMOTION_MOVE = Pattern.compile("^([a-h][18])=([QRBN])[+#]?$");
+    private static final Pattern ATTACK_PAWN_PROMOTION_MOVE = Pattern.compile("^([a-h])x([a-h][18])=([QRBN])[+#]?$");
 
     private PGNUtilities() {
         throw new RuntimeException("Not Instantiable!");
@@ -217,16 +217,19 @@ public class PGNUtilities {
             currentCoordinate = deriveCurrentCoordinate(board, "P", destinationSquare, disambiguationFile);
             return MoveFactory.createMove(board, currentCoordinate, destinationCoordinate);
         } else if (attackPawnPromotionMatcher.matches()) {
-            final String destinationSquare = attackPawnPromotionMatcher.group(2);
-            final String disambiguationFile = attackPawnPromotionMatcher.group(1) != null ? attackPawnPromotionMatcher.group(1) : "";
-            destinationCoordinate = BoardUtils.INSTANCE.getCoordinateAtPosition(destinationSquare);
-            currentCoordinate = deriveCurrentCoordinate(board, "P", destinationSquare, disambiguationFile);
-            return MoveFactory.createMove(board, currentCoordinate, destinationCoordinate);
-        } else if(pawnPromotionMatcher.find()) {
-            final String destinationSquare = pawnPromotionMatcher.group(1);
-            destinationCoordinate = BoardUtils.INSTANCE.getCoordinateAtPosition(destinationSquare);
-            currentCoordinate = deriveCurrentCoordinate(board, "P", destinationSquare, "");
-            return MoveFactory.createMove(board, currentCoordinate, destinationCoordinate);
+            return extractPromotionMove(
+                    board,
+                    attackPawnPromotionMatcher.group(2),
+                    attackPawnPromotionMatcher.group(1),
+                    attackPawnPromotionMatcher.group(3)
+            );
+        } else if (pawnPromotionMatcher.matches()) {
+            return extractPromotionMove(
+                    board,
+                    pawnPromotionMatcher.group(1),
+                    "",
+                    pawnPromotionMatcher.group(2)
+            );
         } else if (plainMajorMatcher.find()) {
             final String destinationSquare = plainMajorMatcher.group(3);
             destinationCoordinate = BoardUtils.INSTANCE.getCoordinateAtPosition(destinationSquare);
@@ -245,8 +248,49 @@ public class PGNUtilities {
 
     }
 
-    private static Move extractCastleMove(final Board board,
-                                          final String castleMove) {
+    private static Move extractPromotionMove(final Board board, final String destinationSquare, final String originFile, final String promotionSymbol) {
+        final Piece.PieceType promotionType =
+                switch (promotionSymbol) {
+                    case "Q" -> Piece.PieceType.QUEEN;
+                    case "R" -> Piece.PieceType.ROOK;
+                    case "B" -> Piece.PieceType.BISHOP;
+                    case "N" -> Piece.PieceType.KNIGHT;
+                    default -> null;
+                };
+
+        if (promotionType == null) {
+            return MoveFactory.getNullMove();
+        }
+
+        final int destination = BoardUtils.INSTANCE.getCoordinateAtPosition(destinationSquare);
+        final boolean capture = !originFile.isEmpty();
+
+        for (final Move move : board.currentPlayer().getLegalMoves()) {
+
+            if (!(move instanceof Move.PawnPromotion promotion)) {
+                continue;
+            }
+
+            if (promotion.getDestinationCoordinate() != destination ||
+                    promotion.getPromotionPieceType() != promotionType ||
+                    promotion.isAttack() != capture) {
+                continue;
+            }
+
+            final String origin = BoardUtils.INSTANCE.getPositionAtCoordinate(promotion.getCurrentCoordinate());
+
+            if (!origin.startsWith(originFile)) {
+                continue;
+            }
+
+            if (board.currentPlayer().makeMove(promotion).getMoveStatus().isDone()) {
+                return promotion;
+            }
+        }
+        return MoveFactory.getNullMove();
+    }
+
+    private static Move extractCastleMove(final Board board, final String castleMove) {
         for (final Move move : board.currentPlayer().getLegalMoves()) {
             if (move.isCastlingMove() && move.toString().equals(castleMove)) {
                 return move;
@@ -277,10 +321,7 @@ public class PGNUtilities {
 
     }
 
-    private static int extractFurther(final List<Move> candidateMoves,
-                                      final String movedPiece,
-                                      final String disambiguationFile) {
-
+    private static int extractFurther(final List<Move> candidateMoves, final String movedPiece, final String disambiguationFile) {
         final List<Move> currentCandidates = new ArrayList<>();
 
         for(final Move move : candidateMoves) {
@@ -294,7 +335,6 @@ public class PGNUtilities {
         }
 
         final List<Move> candidatesRefined = new ArrayList<>();
-
         for (final Move move : currentCandidates) {
             final String pos = BoardUtils.INSTANCE.getPositionAtCoordinate(move.getCurrentCoordinate());
             if (pos.contains(disambiguationFile)) {
@@ -305,9 +345,6 @@ public class PGNUtilities {
         if(candidatesRefined.size() == 1) {
             return candidatesRefined.iterator().next().getCurrentCoordinate();
         }
-
         return -1;
-
     }
-
 }

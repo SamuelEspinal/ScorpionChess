@@ -17,7 +17,7 @@ public final class StandardBoardEvaluator
         implements BoardEvaluator {
 
     //BONUSES
-    private final static int CHECK_MATE_BONUS = 10000;
+    private static final int MATE_SCORE = 1_000_000;
     private final static int CHECK_BONUS = 20;
     private final static int CASTLE_BONUS = 75;
     private final static int MOBILITY_MULTIPLIER = 5;
@@ -38,22 +38,34 @@ public final class StandardBoardEvaluator
     }
 
     @Override
-    public int evaluate(final Board board,
-                        final int depth) {
+    public int evaluate(final Board board, final int depth) {
+        final Player currentPlayer = board.currentPlayer();
+
+        if (currentPlayer.isInCheckMate()) {
+            final int remainingDepth = Math.min(Math.max(depth, 0), 1_000);
+            final int mateScore = MATE_SCORE + remainingDepth;
+
+            return currentPlayer.getAlliance().isWhite() ? -mateScore : mateScore;
+        }
+
+        if (currentPlayer.isInStaleMate()) {
+            return 0;
+        }
+
         return score(board.whitePlayer(), depth) - score(board.blackPlayer(), depth);
     }
 
     public String evaluationDetails(final Board board, final int depth) {
         return
                ("White Mobility : " + mobility(board.whitePlayer()) + "\n") +
-                "White kingThreats : " + kingThreats(board.whitePlayer(), depth) + "\n" +
+                "White kingThreats : " + kingThreats(board.whitePlayer()) + "\n" +
                 "White attacks : " + attacks(board.whitePlayer()) + "\n" +
                 "White castle : " + castle(board.whitePlayer()) + "\n" +
                 "White pieceEval : " + pieceEvaluations(board.whitePlayer()) + "\n" +
                 "White pawnStructure : " + pawnStructure(board.whitePlayer()) + "\n" +
                 "---------------------\n" +
                 "Black Mobility : " + mobility(board.blackPlayer()) + "\n" +
-                "Black kingThreats : " + kingThreats(board.blackPlayer(), depth) + "\n" +
+                "Black kingThreats : " + kingThreats(board.blackPlayer()) + "\n" +
                 "Black attacks : " + attacks(board.blackPlayer()) + "\n" +
                 "Black castle : " + castle(board.blackPlayer()) + "\n" +
                 "Black pieceEval : " + pieceEvaluations(board.blackPlayer()) + "\n" +
@@ -68,7 +80,7 @@ public final class StandardBoardEvaluator
         //GamePhase gamePhase = determineGamePhase(player);
 
         return  mobility(player) +
-                kingThreats(player, depth) +
+                kingThreats(player) +
                 attacks(player) +
                 castle(player) +
                 pieceEvaluations(player) + 
@@ -143,20 +155,21 @@ public final class StandardBoardEvaluator
     }
 
     private static int mobilityRatio(final Player player) {
-        return (int)((player.getLegalMoves().size() * 10.0f) / player.getOpponent().getLegalMoves().size());
+        final int opponentMoves = player.getOpponent().getLegalMoves().size();
+
+        if (opponentMoves == 0) {
+            return 0;
+        }
+
+        return (int) (player.getLegalMoves().size() * 10.0f / opponentMoves);
     }
 
-    private static int kingThreats(final Player player,
-                                   final int depth) {
-        return player.getOpponent().isInCheckMate() ? CHECK_MATE_BONUS * depthBonus(depth) : check(player);
+    private static int kingThreats(final Player player) {
+        return check(player);
     }
 
     private static int check(final Player player) {
         return player.getOpponent().isInCheck() ? CHECK_BONUS : 0;
-    }
-
-    private static int depthBonus(final int depth) {
-        return depth == 0 ? 1 : 100 * depth;
     }
 
     private static int castle(final Player player) {
@@ -169,7 +182,14 @@ public final class StandardBoardEvaluator
 
     private static int kingSafety(final Player player) {
         final KingDistance kingDistance = KingSafetyAnalyzer.get().calculateKingTropism(player);
-        return ((kingDistance.getEnemyPiece().getPieceValue() / 100) * kingDistance.getDistance());
+
+        final Piece enemyPiece = kingDistance.getEnemyPiece();
+
+        if (enemyPiece == null) {
+            return 0;
+        }
+
+        return (enemyPiece.getPieceValue() / 100) * kingDistance.getDistance();
     }
 
 /*  private static int rookStructure(final Player player, final Board board) {
