@@ -402,8 +402,13 @@ public class TestPieces {
         final MoveTransition t2 = t1.getToBoard().currentPlayer().makeMove(m2);
         Assertions.assertTrue(t2.getMoveStatus().isDone());
         final Move m3 = Move.MoveFactory.createMove(t2.getToBoard(), BoardUtils.INSTANCE.getCoordinateAtPosition("e2"), BoardUtils.INSTANCE.getCoordinateAtPosition("d2"));
-        final MoveTransition t3 = board.currentPlayer().makeMove(m3);
+        final MoveTransition t3 = t2.getToBoard().currentPlayer().makeMove(m3);
         Assertions.assertTrue(t3.getMoveStatus().isDone());
+        Assertions.assertNull(t3.getToBoard().getPiece(BoardUtils.INSTANCE.getCoordinateAtPosition("h7")));
+        assertEquals(Piece.PieceType.ROOK,
+                t3.getToBoard().getPiece(BoardUtils.INSTANCE.getCoordinateAtPosition("h8")).getPieceType());
+        assertEquals(Piece.PieceType.KING,
+                t3.getToBoard().getPiece(BoardUtils.INSTANCE.getCoordinateAtPosition("d2")).getPieceType());
     }
 
     @Test

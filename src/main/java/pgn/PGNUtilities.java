@@ -13,7 +13,6 @@ import engine.board.Move;
 import engine.board.Move.MoveFactory;
 //import engine.board.Move.MoveStatus;
 import engine.pieces.Piece;
-import gui.Table.MoveLog;
 
 import java.util.*;
 
@@ -91,12 +90,12 @@ public class PGNUtilities {
     } */
 
     public static void writeGameToPGNFile(final File pgnFile,
-                                          final MoveLog moveLog) throws IOException {
+                                          final List<Move> moveLog) throws IOException {
         final StringBuilder builder = new StringBuilder();
         builder.append(calculateEventString()).append("\n");
         builder.append(calculateDateString()).append("\n");
         builder.append(calculatePlyCountString(moveLog)).append("\n");
-        for(final Move move : moveLog.getMoves()) {
+        for(final Move move : moveLog) {
             builder.append(move.toString()).append(" ");
         }
         try (final Writer writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(pgnFile, true)))) {
@@ -113,7 +112,7 @@ public class PGNUtilities {
         return "[Date \"" + dateFormat.format(new Date()) + "\"]";
     }
 
-    private static String calculatePlyCountString(final MoveLog moveLog) {
+    private static String calculatePlyCountString(final List<Move> moveLog) {
         return "[PlyCount \"" +moveLog.size() + "\"]";
     }
 

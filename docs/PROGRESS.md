@@ -10,10 +10,14 @@ Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [arc
 
 1. The human-move notification and empty-history guard edits in `Table.java` are present and source-reviewed. The existing 30-test suite passes with these edits and the terminal-evaluator changes; focused GUI behavior checks remain outstanding.
 2. Promotion getter, explicit-type factory overload, and lookup compatibility correction are implemented. Lookup again covers `board.getAllLegalMoves()`; `Player.makeMove()` enforces turn/legality. The human chooser is implemented and source-reviewed, including legality before prompting, cancellation, and board/revision checks.
-3. PGN promotion parsing is implemented and source-reviewed: anchored promotion patterns and exact matching by destination, promoted type, capture status, origin file, and successful legal transition. Next: consolidate targeted regressions before expanding file workflows or draw rules.
-4. Close the targeted verification gaps below as fixes land. Existing test-suite success alone does not close those gaps.
+3. PGN promotion parsing and the engine fixes now have focused regressions. Six new test classes plus fixture support add 155 checks: the complete suite has 185 tests, zero failures/errors/skips. See [test coverage and remaining boundaries](../src/test/README.md).
+4. New finding F12 is fixed: `Player.makeMove()` rejects move objects owned by another board snapshot (and handles null safely). The stale-move regression reproduced a rollback of unrelated knight moves before this fix and passes afterward.
+5. Session extraction is implemented: `application.GameSession` is the sole owner of position, history and revision; Table routes moves, undo, reset and stale-result acceptance through it. Immutable history lists replace Table.MoveLog in panels/export.
+6. All 206 tests pass, including 21 session cases. Next: extract worker/dialog orchestration into a controller so ownership and notification wiring can be tested; production FEN/PGN and broader draw-state work remain.
 
 Working arrangement: explain concrete edits in chat; the user normally changes application code. Direct edits are appropriate when explicitly requested. The user requested this progress document and previously authorized the castling alignment. Routine manual testing assignments are not part of the workflow.
+
+The user authorized writing regression tests, fixing stale-move validation, and performing the session refactor directly, then requested a checkpoint commit/push on `feat/chess-bugfix-checkpoint` before continuing with controller extraction. This checkpoint contains the tested session refactor and regression suite.
 
 ## Status meanings
 
@@ -29,19 +33,20 @@ No roadmap phase is complete yet. Some immediate fixes span phases 1, 2, and 3; 
 
 | Finding | Status | Implemented change or remaining scope | Verification still required |
 | --- | --- | --- | --- |
-| F1 — Search depth | Implemented | Recursive depth decrements normally; constructor rejects depth below one; spinner minimum is one; disabled quiescence helper removed | Depth-sensitive positions, reached-ply assertions, invalid-depth regression, small-depth minimax score comparison |
+| F1 — Search depth | Implemented and regression-tested | Reached depths 1–4, nonpositive input rejection, independent unpruned score comparisons for White/Black/endgame cases pass; depth decrement and spinner minimum repaired | Additional tactical fixtures and stronger-search work remain future extensions |
 | F2 — Broken FEN commands | Implemented containment | FEN import/export menu actions disabled and destructive placeholder import removed; real codecs remain outstanding | Automated confirmation that disabled/unimplemented import cannot change the session; later codec round trips |
-| F3 — Undo state loss | Implemented | Base undo returns the exact prior board; special en-passant undo override removed | Move/undo restores pieces, side, en-passant state, castling flags, and transition history for normal and special moves |
-| F4 — Stale AI results | Implemented safeguards | Active worker ownership, captured position/settings/revision, stale-result rejection, successful-transition guard, invalidation, cooperative interruption, and Swing event-thread startup | Deterministic stale completion after reset/undo/setup; overlapping notifications; cancellation; failed move never enters history |
+| F3 — Undo state loss | Implemented and regression-tested | Exact restoration passes for ordinary moves/captures, pawn jumps, both castles/colours, en passant, promotions, previous transitions, and repeated engine history; en-passant expiry and pin cases also pass | Session/UI history entry removal remains an application-boundary check |
+| F4 — Stale AI results | Session acceptance and search cancellation verified | GameSession rejects obsolete/duplicate/foreign-session tokens, including when undo restores the same board object; Table AI commits through that boundary. Search interruption and F12 regressions pass | Actual Swing worker ownership, overlapping notification and callback integration tests |
 | F5 — Bitboard blockers | Deferred | Experimental code remains disconnected; constructor, primitive mutation, shifts, indexing, lists, history, hashing, magics, and generator issues remain | Full state invariants, attack oracle comparisons, make/unmake, hash parity, and perft before integration |
-| F6 — Castling rights | Implemented | Both colours use matching condition structure, explicit side rights, original king squares, rook ownership/type/first-move checks, and existing path/attack checks | Absent/asymmetric rights for both colours, original-square cases, attacked transit/destination cases |
-| F7 — PGN and promotion | Partially implemented | Getter, explicit-type factory, compatibility correction, human chooser, and PGN promotion parsing implemented; broader PGN defects remain | Focused all-type/both-colour/capture promotion checks, cancel/stale-dialog handling, FEN/PGN round trips, malformed input, ambiguity, result and root-position handling |
-| F8 — Terminal/draw state | Partially implemented | Checkmate/stalemate scored before heuristics; bounded mate preference; mobility zero guard; king-safety null guard; redundant old mate calculation removed | Exact terminal scores/signs and mate preference. Shared result model, counters, repetition, claimable/automatic draw policies, and dead-position handling remain |
-| F9 — Mutable snapshots | Implemented | Builder map copied; stored piece collections protected | Reusing a builder cannot change a built board; exposed collections reject mutation without corrupting state |
+| F6 — Castling rights | Implemented and regression-tested | 58 checks cover rights combinations, original/moved/returning king and rook, missing/wrong rooks, blockers, attacked paths and pawn attacks, relocation and rights after castling | General attack-map redesign remains separate work; perft also passes the tested fixtures |
+| F7 — PGN and promotion | Partially implemented; promotion/session regressions pass | 23 promotion checks and session token checks pass; PGN export now accepts a plain history list without a GUI dependency | Real chooser cancel/stale-dialog wiring, full FEN/PGN round trips, general malformed input, ambiguity, result/root-position handling |
+| F8 — Terminal/draw state | Partially implemented; terminal regressions pass | 15 checks cover both-colour mate/stalemate, exact draw scoring, score perspective, bounded mate preference and terminal search; evaluator guards present | Shared result model, counters, repetition, claimable/automatic draw policies, and dead-position handling remain |
+| F9 — Mutable snapshots | Implemented and regression-tested | Builder reuse cannot change prior board/piece/move data; stored collections reject mutation and detached combined collections do not affect positions | Preserve these invariants in future state-model changes |
 | F10 — UI/control gaps | Partially implemented | AI safeguards, duplicate undo-log deletion, successful-human-move notifications, and empty-log guard implemented | Focused notification/empty-log checks, reset/selection consistency, legal highlights, disconnected debug events, inactive preferences/book options, asset caching/stream handling |
-| F11 — Build/release process | Outstanding, with documentation started | Audit, architecture, roadmap, root instructions, and this tracker exist | Wrapper, UTF-8, Java release/toolchain enforcement, CI, focused regressions, packaged startup, release metadata and EXE process, dependency review |
+| F11 — Build/release process | Partially implemented | Project documentation and 185-test suite now exist; test instructions/coverage documented in src/test/README.md | Wrapper, UTF-8, Java release/toolchain enforcement, CI, packaged startup, release metadata and EXE process, dependency review |
+| F12 — Stale move context (found during regression work) | Fixed and regression-tested | Player rejects null or different-board move objects before candidate membership/execution. Prevents old moves from returning positions that lose intervening moves | UI lifecycle guards still need their own deterministic tests |
 
-The duplicate undo-history removal was discovered during implementation: removing by index and then by move equality could delete an older equivalent move. The second removal has been removed; repeated-move history needs a focused regression.
+The duplicate undo-history removal was discovered during implementation: removing by index and then by move equality could delete an older equivalent move. GameSession now owns undo; its repeated-equivalent-move regression verifies that exactly one entry is removed.
 
 Castling condition alignment preserves the existing attack-detection approach. General attack-map correctness and the distinction between candidate and legal moves remain separate work.
 
@@ -58,23 +63,28 @@ Castling condition alignment preserves the existing attack-detection approach. G
 | `mvn -o test` after chooser and factory compatibility correction | 30 passed, no failures/errors/skips | Chooser compiles and was source-reviewed; interactive cancellation/selection paths not exercised by the existing suite. Log: `target/promotion-chooser-tests.log` |
 | `mvn -o verify` for checkpoint, including PGN promotion edits | Passed; all 30 existing tests passed; shaded JAR generated | Focused promotion/parser and GUI regressions remain outstanding. Log: `target/checkpoint-verification.log` |
 | Castling-file whitespace check | Passed | Only the two aligned player files |
-| Targeted regressions for repaired audit findings | Outstanding | Existing suite coverage does not establish every fix |
+| Targeted regressions for repaired audit findings | Engine/search cases now pass; application boundaries outstanding | See the full-suite result and src/test/README.md for coverage and the remaining session/dialog checks |
+| Full regression suite after F12 fix: `mvn -o test` | 185 passed, zero failures/errors/skips | Six new classes, 155 additional checks. Log: `target/regression-suite.log`. GUI event/dialog ownership tests remain outstanding; no placeholder or skipped tests claim that coverage |
+| Session refactor: `mvn -o verify` | 206 passed, zero failures/errors/skips; shaded JAR built | 21 new GameSession cases cover state/history commits, stale/duplicate/foreign tokens, reset/undo/settings, cancellation inputs and Swing-independent export. Log: `target/session-refactor-verification.log` |
+| Explicit headless session run | 21 passed, zero failures/errors/skips | `mvn -o -Dtest=TestGameSession -DargLine=-Djava.awt.headless=true test`; no JFrame or Table instance needed. Log: `target/session-headless-tests.log` |
 
-The [original probe output](audit/observed-results.txt) records pre-fix behavior. The standalone [AuditProbe.java](audit/AuditProbe.java) also assumes some old behaviors: depth zero now throws, and mutating protected collections now throws. Adapt those probes into meaningful assertions before using them to verify the repaired code. Do not present historical output as current results.
+The old promotion test now applies its third move through that move's actual current position, rather than the original board's player, and asserts the resulting pieces. The stale-move test separately verifies that the wrong-position call is rejected.
+
+The [original probe output](audit/observed-results.txt) records pre-fix behavior. The standalone [AuditProbe.java](audit/AuditProbe.java) assumes old behaviors and APIs: depth zero and collection mutation now throw, and Table.MoveLog has been removed. Use the maintained JUnit regressions for current verification. Do not present historical output as current results.
 
 ## Roadmap phase checklist
 
 ### Phase 0 — Reproducible baseline
 
 - Implement wrapper, UTF-8, release/toolchain enforcement, and CI.
-- Add focused regressions and maintain canonical perft gates.
+- Focused regressions and six canonical perft fixtures are implemented and passing; wire them into CI.
 - Document build/run and Windows release steps; reconcile generated metadata and redundant test dependencies.
 - Verify packaged entry point/startup and assets.
 - Establish dependency advisory/update checks.
 
 ### Phase 1 — Rules, search, and complete position semantics
 
-- Verify implemented depth, immutability, undo, castling, and terminal-scoring fixes.
+- Depth, immutability, undo, castling, terminal scoring, promotion parsing, and stale-move context have passing regressions.
 - Implement explicit promotion identity and distinguish legal moves from movement candidates.
 - Establish a shared result/adjudication model.
 - Add counters, repetition history, and explicit draw policies.
@@ -82,9 +92,9 @@ The [original probe output](audit/observed-results.txt) records pre-fix behavior
 
 ### Phase 2 — Session control and AI lifecycle
 
-- Verify the implemented worker lifecycle safeguards.
+- Search interruption/cancellation and session acceptance rules are verified; Swing worker orchestration still needs deterministic integration tests.
 - Verify implemented human game-over and empty-history edits with focused automated checks.
-- Extract `GameSession` and `GameController`; centralize move, undo, reset, import, and setup transitions.
+- GameSession extracted and connected to Table for move, undo, reset and settings invalidation. Extract GameController next; import will use the same session boundary when implemented.
 - Introduce typed state/progress events and connect debug feedback.
 - Resolve remaining selection/reset, legal-highlight, inactive-option, and resource-handling issues.
 

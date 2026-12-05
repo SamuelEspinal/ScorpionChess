@@ -22,7 +22,6 @@ import com.google.common.primitives.Ints;
 
 import engine.board.Move;
 import engine.pieces.Piece;
-import gui.Table.MoveLog;
 
 class TakenPiecesPanel extends JPanel {
 
@@ -47,14 +46,14 @@ class TakenPiecesPanel extends JPanel {
         setPreferredSize(TAKEN_PIECES_PANEL_DIMENSION);
     }
 
-    public void redo(final MoveLog moveLog) {
+    public void redo(final List<Move> moveLog) {
         southPanel.removeAll();
         northPanel.removeAll();
         
         final List<Piece> whiteTakenPieces = new ArrayList<>();
         final List<Piece> blackTakenPieces = new ArrayList<>();
         
-        for(final Move move : moveLog.getMoves()) {
+        for(final Move move : moveLog) {
             if(move.isAttack()) {
                 final Piece takenPiece = move.getAttackedPiece();
                 if(takenPiece.getPieceAlliance().isWhite()) {

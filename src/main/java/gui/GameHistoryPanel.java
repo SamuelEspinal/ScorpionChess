@@ -12,8 +12,6 @@ import javax.swing.table.DefaultTableModel;
 
 import engine.board.*;
 
-import gui.Table.MoveLog;
-
 public class GameHistoryPanel extends JPanel{
     
     private final DataModel model;
@@ -34,10 +32,10 @@ public class GameHistoryPanel extends JPanel{
     }
 
     void redo(final Board board, 
-              final MoveLog moveHistory) {
+              final List<Move> moveHistory) {
         int currentRow = 0;
         this.model.clear();
-        for(final Move move : moveHistory.getMoves()) {
+        for(final Move move : moveHistory) {
             final String moveText = move.toString();
             if(move.getMovedPiece().getPieceAlliance().isWhite()) {
                 this.model.setValueAt(moveText, currentRow, 0);
@@ -47,8 +45,8 @@ public class GameHistoryPanel extends JPanel{
             }
         }
 
-        if(moveHistory.getMoves().size() > 0) {
-            final Move lastMove = moveHistory.getMoves().get(moveHistory.size() - 1);
+        if(moveHistory.size() > 0) {
+            final Move lastMove = moveHistory.get(moveHistory.size() - 1);
             final String moveText = lastMove.toString();
             if(lastMove.getMovedPiece().getPieceAlliance().isWhite()) {
                 this.model.setValueAt(moveText + calculateCheckAndCheckMateHash(board), currentRow, 0);
