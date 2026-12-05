@@ -2,7 +2,7 @@
 
 Last updated: December 5, 2026.
 
-Current focus: repair the playable object engine and game lifecycle before evaluation tuning or bitboard integration.
+Current focus: make the repaired object engine reproducible to build and verify before evaluation tuning or bitboard integration.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -16,8 +16,10 @@ Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [arc
 6. Session checkpoint `9e0bbfa` was committed and pushed to `feat/chess-bugfix-checkpoint` as requested, retaining the documentation exclusions.
 7. Continued with GameController extraction: search ownership, cancellation, turn advancement, promotion acceptance and terminal notification policies are outside Swing. Table supplies worker/dialog/listener adapters; legacy observer/AIThinkTank coordination is removed.
 8. Controller checkpoint `cbe890c` and FEN/result checkpoint `a1aefa7` are committed/pushed. Board counters, shared results, repetition identity, and working FEN load/paste/export are implemented. The FEN checkpoint passed 279 headless tests and JAR packaging.
-9. This checkpoint implements single-game mainline PGN import/export: legal SAN, custom starting FEN, numbering, preserved tags, recorded results and UI file actions. Failed imports preserve the session and active search; saves replace UTF-8 files safely. Full headless verification passes 352 tests, zero failures/errors/skips, and builds the shaded JAR. Comments, annotations and variations are accepted but not retained.
-10. Next priorities: reproducible build/CI and packaged startup verification, then remaining UI/resource gaps and measured search/evaluation improvements. Bitboard integration stays deferred until parity gates pass. No further implementation beyond the requested checkpoints is implied.
+9. PGN checkpoint `7ef6e9e` is committed/pushed: single-game mainline import/export, legal SAN, custom starting FEN, numbering, preserved tags, recorded results and UI file actions. Failed imports preserve the session and active search; saves replace UTF-8 files safely. It passed 352 headless tests and JAR packaging. Comments, annotations and variations are accepted but not retained.
+10. After the move-counter explanation, the user requested continuing. Build foundation is implemented locally: checksum-pinned Maven 3.9.16 wrapper, UTF-8, Java 17 release targeting, JDK/Maven enforcement, pinned verification plugins, stable archive timestamps, CI configuration and build/run documentation. Generated dependency-reduced POM is removed and no longer produced.
+11. Verification passes 352 unit/regression checks plus two packaged-JAR integration checks on JDK 17 and JDK 21. The JAR starts from outside the source tree, validates the engine and all 13 images, and rejects missing artwork. Two consecutive JDK 17 packages had identical SHA-256 hashes. The hosted CI workflow has not run. This checkpoint saves the build foundation before the authorized highlight/menu/resource work.
+12. Next priorities: remaining UI/resource gaps and measured search/evaluation improvements; keep native Swing acceptance, dependency review and Windows release automation outstanding. Bitboard integration stays deferred until parity gates pass.
 
 Working arrangement: explain concrete edits in chat; the user normally changes application code. Direct edits are appropriate when explicitly requested. The user requested this progress document and previously authorized the castling alignment. Routine manual testing assignments are not part of the workflow.
 
@@ -47,7 +49,7 @@ No roadmap phase is complete yet. Some immediate fixes span phases 1, 2, and 3; 
 | F8 — Terminal/draw state | Shared model implemented and regression-tested | Mate/stalemate, exact draw scoring, bounded mate preference, counters/repetition, current-position 50-move/3-fold claims, automatic 75-move/5-fold draws, conservative insufficient material and recorded PGN outcomes | Intended-next-move claim UI, optional draw claims by AI, and arbitrary locked dead-position detection remain future work |
 | F9 — Mutable snapshots | Implemented and regression-tested | Builder reuse cannot change prior board/piece/move data; stored collections reject mutation and detached combined collections do not affect positions | Preserve these invariants in future state-model changes |
 | F10 — UI/control gaps | Partially implemented; controller notifications verified | Human/AI terminal notification order and deduplication, invalid-move silence, chooser cancel/stale/illegal cases, reset/undo turn scheduling pass. Table clears selection and renders controller events | Thin native Swing/menu wiring, legal highlights, disconnected debug events, inactive preferences/book options, asset caching/stream handling |
-| F11 — Build/release process | Partially implemented | Project documentation and 352-test suite exist; full headless verify builds the shaded JAR; file codecs explicitly use UTF-8 | Wrapper, project-wide UTF-8, Java release/toolchain enforcement, CI, packaged startup, release metadata and EXE process, dependency review |
+| F11 — Build/release process | Build foundation implemented and locally verified | Pinned wrapper/checksum and plugins, explicit UTF-8, JDK/Maven enforcement, Java 17 API/bytecode targeting, stable archive timestamps, build/run README and configured CI. 352 regressions plus two packaged-JAR checks pass on JDK 17/21 | Hosted CI execution, native GUI startup/acceptance, release metadata/EXE process, and dependency advisory/update review remain |
 | F12 — Stale move context (found during regression work) | Fixed and regression-tested | Player rejects null or different-board move objects; controller/session stale-result cases also pass | Preserve these layered checks in future engine/UI changes |
 
 The duplicate undo-history removal was discovered during implementation: removing by index and then by move equality could delete an older equivalent move. GameSession now owns undo; its repeated-equivalent-move regression verifies that exactly one entry is removed.
@@ -74,6 +76,10 @@ Castling condition alignment preserves the existing attack-detection approach. G
 | Controller extraction: full headless verify | 237 passed, zero failures/errors/skips; shaded JAR built | `mvn -o -DargLine=-Djava.awt.headless=true verify`. Includes 31 controller checks using callback/chooser fakes. Log: `target/controller-verification.log` |
 | FEN/result-state increment: full headless verify | 279 passed, zero failures/errors/skips; shaded JAR built | Clock/reset/promotion/castling updates, six-field FEN round trips, malformed-input preservation, save replacement, material/75-move/5-fold automatic draws and current-position 50-move/3-fold claims. Log: `target/fen-verification.log` |
 | PGN increment: full headless verify | 352 passed, zero failures/errors/skips; shaded JAR built | `mvn -o -DargLine=-Djava.awt.headless=true verify`. Adds 73 PGN checks for SAN, malformed data, custom roots, results/tags, safe files and transactional session/controller imports. Includes six deterministic generated 24-ply game round trips. Log: `target/pgn-verification.log` |
+| Build foundation on JDK 17 | 352 Surefire checks plus two Failsafe checks passed, zero failures/errors/skips | Wrapper clean verification initially passed with one packaged check; verification passed again after adding the missing-artwork rejection case. Logs: `target/build-foundation-verification.log`. Actual separate-JVM JAR startup verifies entry point, Java 17 classes, engine and 13 images without GUI |
+| Build foundation on JDK 21 | Clean verification passed: 352 Surefire checks plus two Failsafe checks, zero failures/errors/skips | Installed JDK 21 used with `--release 17`; integration check confirms class format 61. Log: `target/java21-verification.log`. Java 17 remains the release baseline |
+| Repeated JDK 17 packaging | Consecutive JAR SHA-256 hashes matched | `394d3132868587d11c6f562cdd8e90b66c16194879ccb7d943e45d1c028da69d`. Same source, plugins and JDK; this does not establish byte equality across different JDKs |
+| Wrapper/configuration checks | Windows wrapper downloaded pinned Maven and ran successfully; Unix script syntax and POM XML passed | Maven ZIP checked against published SHA-512, then its SHA-256 pinned in wrapper properties. Unix wrapper execution and hosted matrix remain unverified locally; Git Bash syntax check required escalation because the Windows sandbox blocks its startup |
 
 The old promotion test now applies its third move through that move's actual current position, rather than the original board's player, and asserts the resulting pieces. The stale-move test separately verifies that the wrong-position call is rejected.
 
@@ -83,10 +89,10 @@ The [original probe output](audit/observed-results.txt) records pre-fix behavior
 
 ### Phase 0 — Reproducible baseline
 
-- Implement wrapper, UTF-8, release/toolchain enforcement, and CI.
-- Focused regressions and six canonical perft fixtures are implemented and passing; wire them into CI.
-- Document build/run and Windows release steps; reconcile generated metadata and redundant test dependencies.
-- Verify packaged entry point/startup and assets.
+- Wrapper, UTF-8, JDK/Maven enforcement, Java 17 release targeting, pinned verification plugins and stable archive timestamps are implemented and locally verified.
+- CI is configured for Windows/Linux JDK 17 and Linux JDK 21; hosted execution is still outstanding. Focused regressions and six canonical perft fixtures are included.
+- Build/run instructions and Windows release limitations are documented in the root README. Generated reduced POM is removed; no current-source EXE pipeline is claimed.
+- Packaged headless startup and all 13 assets pass positive and missing-artwork checks; native GUI acceptance remains outstanding.
 - Establish dependency advisory/update checks.
 
 ### Phase 1 — Rules, search, and complete position semantics

@@ -3,10 +3,10 @@
 Run from the repository root:
 
 ~~~powershell
-mvn test
+.\mvnw.cmd test
 ~~~
 
-Use `mvn -o test` when Maven dependencies/plugins are already cached. The Maven configuration discovers classes named `Test*`. Tests use JUnit Jupiter API/engine already declared in the project; no new dependencies are required.
+On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distribution and Maven dependencies/plugins are already cached. Surefire discovers classes named `Test*`; Failsafe runs `*IT` after packaging during `verify`. Tests use the existing JUnit Jupiter API/engine dependencies.
 
 ## Coverage
 
@@ -24,10 +24,11 @@ Use `mvn -o test` when Maven dependencies/plugins are already cached. The Maven 
 | TestFenUtilities | Six-field round trips, malformed FEN rejection, exact counter updates/restoration, rights/en-passant metadata, safe file replacement and non-destructive failed import |
 | TestDrawRules | Current-position 50-move/3-fold claims versus automatic 75-move/5-fold draws; mate precedence, conservative insufficient material, repetition identity, undo/reset |
 | TestPgnCodec | Legal SAN/disambiguation, castling/check/mate/en passant, all promotions, custom Black-to-move roots, numbering, escaped/preserved tags, results, malformed data, safe file replacement, transactional session/controller imports, and deterministic generated-game round trips |
+| PackagedApplicationIT (Failsafe, `verify`) | Executable manifest, Java 17 bytecode, absence of test libraries, a separate JVM launched outside the source tree that verifies engine startup and all 13 bundled images, and rejection of a JAR with missing artwork |
 
 `testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
 
-Latest full verification: `mvn -o -DargLine=-Djava.awt.headless=true verify` passes 352 tests with zero failures/errors/skips and builds the shaded JAR. The PGN increment adds 73 cases, including six deterministic generated 24-ply mainlines.
+The PGN checkpoint passed 352 tests with zero failures/errors/skips. The build-foundation increment adds two packaged-application integration checks; full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include those checks. `test` alone does not build or launch the JAR.
 
 Perft fixtures and expected counts come from [Chess Programming Wiki](https://chessprogramming.org/Perft_Results). These test move generation and legality; they do not establish evaluation strength.
 
