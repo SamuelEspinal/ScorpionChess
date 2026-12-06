@@ -88,7 +88,7 @@ public final class StandardBoardEvaluator
         return name + "\nMaterial: " + side.material() + "\nPositioning: " + side.positioning()
                 + "\nBishop pair: " + side.bishopPair() + "\nMobility (king-safe N/B/R/Q; pawn filter "
                 + (engine.config.EvaluationConfig.Mobility.EXCLUDE_ENEMY_PAWN_ATTACKS ? "on" : "off") + "): " + side.mobility()
-                + "\nCheck: " + side.check() + "\nAttacks (candidate captures): " + side.attacks()
+                + "\nCheck: " + side.check() + "\nCapture threats (legal positive SEE, per victim): " + side.attacks()
                 + "\nPawn structure: " + side.pawns()
                 + "\nKing safety (material-scaled king-zone pressure): " + side.kingSafety()
                 + "\nPawn shield (opponent-phase scaled): " + side.pawnShield()
@@ -135,35 +135,7 @@ public final class StandardBoardEvaluator
     }
 
     private static int attacks(final Player player) {
-        int attackScore = 0;
-        //int materialDifference = calculateMaterialBalance(player); // Get current material balance
-        
-        for (final Move move : player.getLegalMoves()) {
-            if (move.isAttack()) {
-                final Piece movedPiece = move.getMovedPiece();
-                final Piece attackedPiece = move.getAttackedPiece();
-    
-                if (movedPiece.getPieceValue() <= attackedPiece.getPieceValue()) {
-                    attackScore ++;
-                }
-    
-               /*  if (materialDifference > 0) {
-                    attackScore += TRADE_BONUS;
-                } else if (materialDifference < 0) {
-                    attackScore -= TRADE_PENALTY;
-                } */
-            }
-        }
-
-        // Penalize for vulnerable pieces
-        /* for (Piece piece : player.getActivePieces()) {
-            for (Move opponentMove : player.getOpponent().getLegalMoves()) {
-                if (opponentMove.getAttackedPiece() == piece) {
-                    attackScore -= piece.getPieceValue() * VULNERABLE_PENALTY;
-                }
-            }
-        } */
-        return attackScore * ATTACK_MULTIPLIER;
+        return CaptureThreatAnalyzer.score(player);
     }
 
     private static int pieceEvaluations(final Player player) {

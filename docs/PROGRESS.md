@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: steps 7–9 implemented/verified; next is authorized step 10 (capture-threat review).
+Current focus: authorized steps 7–10 are implemented/verified and committed/pushed individually. Items 1–10 complete; next is step 11 (countermove ordering), not started.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -21,7 +21,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 7 | King distance around passed pawns | Implemented / verified: 905 total checks |
 | 8 | Passed-pawn path control | Implemented / verified: 911 total checks |
 | 9 | Scale king-zone pressure by attacking material | Implemented / verified: 914 total checks |
-| 10 | Review candidate-capture attack bonus | Pending |
+| 10 | Review candidate-capture attack bonus | Implemented / verified: 921 total checks, SEE threats and measured component cost |
 | 11 | Countermove ordering | Pending |
 | 12 | Pawn-structure caching | Pending |
 | 13 | Principal Variation Search | Pending |
@@ -37,6 +37,16 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Step 10 — capture-threat review (December 6): replaced StandardBoardEvaluator's crude candidate/value counter with CaptureThreatAnalyzer. Only legal captures with positive StaticExchangeEvaluator gain receive a small reward; count each victim once using the best gain among attackers, cap gain at 300 and award 5 percent (at most 15 points per target). All values live in EvaluationConfig.CaptureThreats; GAIN_PERCENT=0 disables the contribution. Equal/losing/illegal captures and king targets score nothing. Deduplicate by actual victim square, including en passant and capture-promotion alternatives. Once a victim reaches the cap, skip redundant SEE work. Static exchange remains a material-only least-legal-attacker approximation, not a proof of a forced capture, mate or tempo advantage. Search retains all legal sacrifices. Source: https://chessprogramming.org/Static_Exchange_Evaluation; our bonus policy is an initial design choice.
+
+SEE requires matching side-to-move. Use the live Board for its current side, or a fresh analysis view for the other side with immutable piece flags/counters preserved and no borrowed en-passant right/history. The actual game snapshot/history is never changed. Missing captures return immediately; no global score cache is introduced. Cancellation checks propagate through the candidate loop and SEE recursion. Removed the active obsolete ATTACK_MULTIPLIER and the old commented attack-method experiments; unrelated inactive coordination/trade/vulnerability bonuses remain off. The SideScore attacks field remains compatible while Evaluate Board names the new legal positive-SEE threat semantics.
+
+Clean headless offline Maven verify passed 918 Surefire + 3 packaged checks (921 total), zero failures/errors/skips; target/step10-verify.log. Seven new tests cover winning/losing/neutral exchanges, pinned captures, king-target exclusion, multi-attacker/victim caps, either-side analysis/read-only counters, colour reflection, en passant/promotion deduplication, interruption and diagnostic/terminal consistency. Existing independent search oracles, budgets/cancellation, book/controller lifecycle and packaged checks pass. Fixed evaluation baselines remain at step-9 values (extra queens +/-961, single passers +/-242). All 24 fixed-work benchmark tasks pass; target/step10-comparison.txt records before/after results. No benchmark choice/score/node/PV changes in this increment; component tests directly demonstrate the revised threat conditions.
+
+Measured cost: CaptureThreatBenchmark performs 200 warm-up rounds per mode, then seven alternating pairs of 100 rounds scoring both sides. Java 17 / Windows median ns per side, old counter -> new analyzer: initial 175.0 -> 633.5; undefended-pawn capture 60.0 -> 11920.5; poisoned-pawn capture 72.0 -> 13549.0. Undefended queen-takes-pawn changes old 0 to new 5; poisoned capture remains 0. Report target/capture-threat-cost-current.txt. This is substantially more expensive in capture positions; no whole-search speed improvement is claimed, and tighter time limits may yield fewer nodes. Cost is the price of legality/recapture discrimination; tuning strength remains unmeasured. The opt-in helper and policy disable switch make future comparisons explicit. Native windows, hosted CI and strength matches remain unverified/deferred.
+
+Updated architecture's canonical component graph/evaluation rules, roadmap, README and test guide; final current state is steps 1–10 implemented/verified. The user authorized through 10 only; step 11 remains pending. Each of 7,8,9,10 has its own commit/push. User SearchConfig edits remain excluded, as do local AI documents except progress. Reports in target are generated build artifacts and may be replaced by later clean builds.
 
 Step 9 — material-scaled king pressure (December 6): KingSafetyAnalyzer scales its existing capped geometric pressure by the opponent's non-pawn phase / SIDE_FULL, clamped to 25..100 percent. IN_CHECK_MIN_PERCENT=100 preserves full pressure while checked; MIN_PRESSURE_PENALTY=1 preserves a nonzero sparse-pressure signal only when raw pressure exists. Final penalty remains capped at 75. All scalars are in EvaluationConfig.KingPressure. Defending-side material does not set this scale; promoted enemy material clamps. This changes king-zone pressure only; terminal scores/check bonuses/pawn shield stay separate. Research: https://chessprogramming.org/King_Safety (scaling by opponent material). Floors/percentages are explicit project policy, not calibrated strength claims.
 

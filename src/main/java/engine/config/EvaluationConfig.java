@@ -20,8 +20,13 @@ public final class EvaluationConfig {
     public static final class General {
         private General() {}
         public static final int CHECK_BONUS = 20; // Giving check, once per side.
-        public static final int ATTACK_MULTIPLIER = 1; // Per candidate capture of equal/more valuable material.
         public static final int BISHOP_PAIR_BONUS = 25; // Once per side with bishops on both square colours, including promotions.
+    }
+
+    // CAPTURE THREATS: one reward per victim, using the best legal positive SEE gain, not raw attacker count.
+    public static final class CaptureThreats {
+        private CaptureThreats() {}
+        public static final int MIN_GAIN = 1, MAX_GAIN_PER_TARGET = 300, GAIN_PERCENT = 5;
     }
 
     // MOBILITY: per king-safe N/B/R/Q destination, excluding enemy pawn control by default; no ratios.
@@ -106,7 +111,7 @@ public final class EvaluationConfig {
     public static final int MATE_SCORE = 1_000_000;
 
     // FUTURE TERMS: define their weights here only when their conditions are implemented/tested.
-    // Coordinated attacks, trade incentives, vulnerability and connected-rook bonuses remain inactive.
+    // Coordinated attacks, trade incentives and vulnerability bonuses remain inactive.
 
     // POSITION TABLES: engine units, a8..h8 through a1..h1 (one row per board rank).
     // Preserve explicit legacy colour tables: some bishop/queen entries are asymmetric.

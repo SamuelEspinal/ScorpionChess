@@ -56,7 +56,7 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 
 `testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
 
-Latest verification passes 911 Surefire checks plus three packaged-application integration checks (914 total), zero failures/errors/skips. Source validation covers all 104 PGNs; active-book tests additionally cover position lookup, promotion, preferences/caps, search fallback and controller/menu lifecycle. These establish legal integration, not move quality or playing strength. PositionBenchmark has 29 checks over 24 versioned positions; pawn-safe mobility has 9 focused checks and connected rooks has 17 and protected passers adds 10. Fixed evaluation baselines are unchanged. Pawn-safe mobility adjusted the poisoned-pawn score by two points per colour; connected-rook and protected-passer scoring leave all 24 position-pack moves/scores/nodes/PVs unchanged. See component tests for actual multi-rook coverage. Full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+Latest clean verification passes 918 Surefire checks plus three packaged-application integration checks (921 total), zero failures/errors/skips. Roadmap steps 7–10 add passer king-distance/path terms, opponent-material pressure scaling and legal positive-SEE capture threats. Fixed baselines intentionally changed to +/-961 for extra queens and +/-242 for single passers. All 24 position-pack objectives pass; comparisons record score/node/PV changes without claiming Elo. See [PROGRESS.md](../../docs/PROGRESS.md) for per-step evidence and limits. Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
 
 ## Tactical and endgame position pack
 
@@ -125,3 +125,10 @@ KingPawnDistanceAnalyzer: TestKingPawnDistance adds five tests, including an ind
 TestPassedPawnPath adds six tests for current empty-path control, blockers, contested squares, colours/edges and diagnostics/terminal override. Step 8 full verification: 911 checks. Shared GeometricAttacks retains the existing pinned/sliding/pawn king-pressure regressions.
 
 TestKingPressureScaling adds three tests for opponent-only material scales, sparse/check floors, promotion caps, colour/diagnostics and mate scores. Step 9 verification: 914 total checks. Extra-queen totals are intentionally +/-961 after non-check pressure scaling; passer baselines stay +/-242.
+
+
+## Legal capture-threat checks and cost
+
+TestCaptureThreats adds seven checks: legal positive/neutral/losing exchanges, pinned captures, king targets, capped per-victim deduplication, colour/turn-safe analysis, en passant/promotions, cancellation and diagnostics/terminal override. CaptureThreatAnalyzer uses a temporary side-to-move view for the nonmoving player; its pieces/counters remain immutable and EP is not borrowed from the other side. The evaluator's compatible `attacks` field now reports legal positive-SEE threats.
+
+After test compilation/package, run `engine.Player.ai.CaptureThreatBenchmark` with the same Java/classpath pattern as PositionBenchmark (no arguments). It writes `target/capture-threat-cost-current.txt`: 200 warm rounds per mode followed by seven alternating pairs of 100 rounds on three positions, reporting old/new raw values and component cost. The default SEE-based policy is considerably more expensive on capture positions than the old counter; measurements are diagnostic, not CI speed assertions or Elo evidence. `EvaluationConfig.CaptureThreats.GAIN_PERCENT=0` disables this term after rebuild.

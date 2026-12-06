@@ -128,3 +128,5 @@ Passer king access is a separate endgame term: from relative rank 4, compare kin
 Passer path control is reported separately: current friendly-only, enemy-only and contested control of empty forward squares is scored until the first blocker, with endgame taper. Policy weights/caps live in `EvaluationConfig.PassedPawns`; occupied squares and future pawn races are distinct.
 
 King-zone pressure now scales with the opponent's remaining non-pawn material. Sparse positions retain a small signal and checked kings retain full pressure; terminal mates remain separate. Scale floors and cap live in `EvaluationConfig.KingPressure`.
+
+Capture threats now reward only legal captures with positive SEE gain, once per victim, using `EvaluationConfig.CaptureThreats` (5 percent of gain capped at 300, at most 15 points per target). Equal/losing/illegal captures and king targets earn nothing. This costs more than the previous candidate counter; set `GAIN_PERCENT = 0` and rebuild to disable. SEE approximates exchanges and does not prove a forced tactical win.
