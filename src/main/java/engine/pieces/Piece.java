@@ -2,6 +2,7 @@ package engine.pieces;
 import java.util.Collection;
 
 import engine.Alliance;
+import engine.config.EvaluationConfig.Material;
 import engine.board.Board;
 import engine.board.Move;
 
@@ -82,12 +83,12 @@ public abstract class Piece {
 
     public enum PieceType {
        
-        PAWN(100, "P"),
-        KNIGHT(300, "N"), 
-        BISHOP(300, "B"),
-        ROOK(500, "R"),
-        QUEEN(900, "Q"),
-        KING(10000, "K");
+        PAWN(Material.PAWN, "P"),
+        KNIGHT(Material.KNIGHT, "N"),
+        BISHOP(Material.BISHOP, "B"),
+        ROOK(Material.ROOK, "R"),
+        QUEEN(Material.QUEEN, "Q"),
+        KING(Material.KING, "K");
 
         private int pieceValue;
         private String pieceName;

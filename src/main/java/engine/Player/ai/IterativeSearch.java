@@ -38,7 +38,11 @@ public final class IterativeSearch {
     }
 
     SearchResult search(Board board, SearchLimits limits, boolean reuseResult) {
-        return new Run(limits, null, reuseResult).execute(board);
+        return search(board, limits, reuseResult, true);
+    }
+
+    SearchResult search(Board board, SearchLimits limits, boolean reuseResult, boolean reuseTransitions) {
+        return new Run(limits, null, reuseResult, reuseTransitions).execute(board);
     }
 
     public record ProfiledSearch(SearchResult result, Map<SearchProfiler.Metric, SearchProfiler.Sample> costs) {
@@ -50,8 +54,12 @@ public final class IterativeSearch {
     }
 
     ProfiledSearch profile(Board board, SearchLimits limits, boolean reuseResult) {
+        return profile(board, limits, reuseResult, true);
+    }
+
+    ProfiledSearch profile(Board board, SearchLimits limits, boolean reuseResult, boolean reuseTransitions) {
         SearchProfiler profiler = new SearchProfiler();
-        SearchResult result = new Run(limits, profiler, reuseResult).execute(board);
+        SearchResult result = new Run(limits, profiler, reuseResult, reuseTransitions).execute(board);
         return new ProfiledSearch(result, profiler.snapshot());
     }
 
@@ -69,11 +77,12 @@ public final class IterativeSearch {
         long cacheHits, cacheCutoffs;
         final TranspositionTable table = cacheCapacity == 0 ? null : new TranspositionTable(cacheCapacity);
         final SearchProfiler profiler;
-        final boolean reuseResult;
-        Run(SearchLimits limits, SearchProfiler profiler, boolean reuseResult) {
+        final boolean reuseResult, reuseTransitions;
+        Run(SearchLimits limits, SearchProfiler profiler, boolean reuseResult, boolean reuseTransitions) {
             this.limits = limits;
             this.profiler = profiler;
             this.reuseResult = reuseResult;
+            this.reuseTransitions = reuseTransitions;
         }
 
         GameResult adjudicate(Board board) {
@@ -96,9 +105,9 @@ public final class IterativeSearch {
                     : profiler.measure(SearchProfiler.Metric.MOVE_VALIDATION, () -> move.getBoard().currentPlayer().makeMove(move));
         }
 
-        Integer exchange(Move move) {
-            return profiler == null ? StaticExchangeEvaluator.estimate(move, this::check, this::validate)
-                    : profiler.measure(SearchProfiler.Metric.SEE, () -> StaticExchangeEvaluator.estimate(move, this::check, this::validate));
+        Integer exchange(Move move, NodeTransitions transitions) {
+            return profiler == null ? StaticExchangeEvaluator.estimate(move, this::check, transitions)
+                    : profiler.measure(SearchProfiler.Metric.SEE, () -> StaticExchangeEvaluator.estimate(move, this::check, transitions));
         }
 
         String cacheKey(Board board) {
@@ -210,9 +219,10 @@ public final class IterativeSearch {
             List<Move> line = List.of();
             Move preferred = ply < previousPv.size() ? previousPv.get(ply) : null;
             if (preferred == null) preferred = cachedMove;
-            for (Move move : orderedFull(board, preferred, ply)) {
+            NodeTransitions transitions = new NodeTransitions(board, this::validate, reuseTransitions && exchangeEnabled);
+            for (Move move : orderedFull(board, preferred, ply, transitions)) {
                 check();
-                var transition = validate(move);
+                var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
                 List<Move> hint = move.equals(preferred) ? previousPv : List.of();
                 Value child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
@@ -252,13 +262,14 @@ public final class IterativeSearch {
                 if (remaining <= 0 || (white ? best >= beta : best <= alpha)) return new Value(best, line);
                 if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
             }
-            Map<Move, Integer> exchanges = exchangeScores(board);
+            NodeTransitions transitions = new NodeTransitions(board, this::validate, reuseTransitions && exchangeEnabled);
+            Map<Move, Integer> exchanges = exchangeScores(board, transitions);
             List<Move> moves = profiler == null ? ordered(board, exchanges)
                     : profiler.measure(SearchProfiler.Metric.ORDERING, () -> ordered(board, exchanges));
             for (Move move : moves) {
                 check();
                 if (!checked && !move.isAttack() && !(move instanceof Move.PawnPromotion)) continue;
-                var transition = validate(move);
+                var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
                 Value child = quiet(transition.getToBoard(), alpha, beta, ply + 1, remaining - 1, qply + 1);
                 if (white ? child.score() > best : child.score() < best) {
@@ -270,20 +281,20 @@ public final class IterativeSearch {
             return new Value(best, line);
         }
 
-        List<Move> orderedFull(Board board, Move preferred, int ply) {
-            Map<Move, Integer> exchanges = exchangeScores(board);
+        List<Move> orderedFull(Board board, Move preferred, int ply, NodeTransitions transitions) {
+            Map<Move, Integer> exchanges = exchangeScores(board, transitions);
             return profiler == null ? quietMoves.ordered(board, preferred, ply, move -> priority(move, null),
                     move -> exchanges.getOrDefault(move, 0))
                     : profiler.measure(SearchProfiler.Metric.ORDERING, () -> quietMoves.ordered(board, preferred, ply,
                             move -> priority(move, null), move -> exchanges.getOrDefault(move, 0)));
         }
 
-        Map<Move, Integer> exchangeScores(Board board) {
+        Map<Move, Integer> exchangeScores(Board board, NodeTransitions transitions) {
             Map<Move, Integer> scores = new IdentityHashMap<>();
             if (!exchangeEnabled) return scores;
             for (Move move : board.currentPlayer().getLegalMoves()) {
                 if (QuietMoveOrdering.isQuiet(move)) continue;
-                Integer score = exchange(move);
+                Integer score = exchange(move, transitions);
                 scores.put(move, score == null ? -1_000_000 : score);
             }
             return scores;

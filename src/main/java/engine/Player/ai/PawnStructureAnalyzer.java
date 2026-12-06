@@ -2,6 +2,7 @@ package engine.Player.ai;
 
 import engine.Player.Player;
 import engine.pieces.Piece;
+import static engine.config.EvaluationConfig.Pawns.*;
 
 import java.util.Collection;
 import java.util.stream.Collectors;
@@ -10,8 +11,6 @@ public final class PawnStructureAnalyzer {
 
     private static final PawnStructureAnalyzer INSTANCE = new PawnStructureAnalyzer();
 
-    public static final int ISOLATED_PAWN_PENALTY = -10;
-    public static final int DOUBLED_PAWN_PENALTY = -10;
 
     private PawnStructureAnalyzer() {
     }

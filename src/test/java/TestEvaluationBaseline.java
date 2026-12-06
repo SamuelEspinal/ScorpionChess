@@ -17,8 +17,9 @@ class TestEvaluationBaseline {
                 {"black-mated", "k7/1Q6/2K5/8/8/8/8/8 b - - 0 1"},
                 {"stalemate", "k7/2Q5/2K5/8/8/8/8/8 b - - 0 1"}
         };
-        // Queen fixtures: remove old +/-591 distance difference; add +/-16 direct pressure.
-        int[] expectedScores = {0, 0, 1231, -1231, 740, 1_000_000, 0};
+        // Exposed enemy shields add +/-20 with a queen and +6 with a rook; symmetric terms cancel.
+        int[] expectedScores = {0, 0, 1251, -1251, 746, 1_000_000, 0};
+        int[] beforeShield = {0, 0, 1231, -1231, 740};
         StringBuilder report = new StringBuilder("Evaluation baseline at depth 0; positive favors White.\n\n");
         var evaluator = StandardBoardEvaluator.get();
         int fixtureIndex = 0;
@@ -26,7 +27,11 @@ class TestEvaluationBaseline {
             Board board = FenUtilities.createGameFromFEN(fixture[1]);
             var details = evaluator.breakdown(board, 0);
             assertEquals(expectedScores[fixtureIndex++], details.score(), fixture[0] + " baseline changed");
-            if (!details.result().isTerminal()) assertEquals(details.heuristicScore(), details.score(), fixture[0]);
+            if (!details.result().isTerminal()) {
+                assertEquals(details.heuristicScore(), details.score(), fixture[0]);
+                assertEquals(beforeShield[fixtureIndex - 1], details.score() - details.white().pawnShield()
+                        + details.black().pawnShield(), "Existing evaluation terms must remain unchanged");
+            }
             assertEquals(details, evaluator.breakdown(board, 0), "Repeated reports must be deterministic");
             report.append(fixture[0]).append(" | ").append(fixture[1]).append('\n')
                     .append(evaluator.evaluationDetails(board, 0)).append("\n\n");

@@ -1,0 +1,221 @@
+package engine.config;
+
+/**
+ * Central tuning configuration for the active object-engine evaluation.
+ * All future evaluation weights and square tables belong here, grouped and documented.
+ * Scores are engine units (pawn = 100 by default). Rebuild/restart after edits;
+ * weights stay immutable during a search. Search limits/ordering are separate policies.
+ */
+public final class EvaluationConfig {
+    private EvaluationConfig() {}
+
+    // MATERIAL: shared by evaluation, capture ordering and SEE. Changing these affects all three.
+    public static final class Material {
+        private Material() {}
+        public static final int PAWN = 100, KNIGHT = 300, BISHOP = 300, ROOK = 500, QUEEN = 900;
+        public static final int KING = 10_000; // Legacy material value; kings cannot be captured.
+    }
+
+    // GENERAL: positive bonuses. Mobility is a candidate-move ratio, not legal mobility.
+    public static final class General {
+        private General() {}
+        public static final int CHECK_BONUS = 20; // Giving check, once per side.
+        public static final int CASTLE_BONUS = 75; // Existing historical castled flag.
+        public static final int MOBILITY_MULTIPLIER = 5, MOBILITY_RATIO_SCALE = 10;
+        public static final int ATTACK_MULTIPLIER = 1; // Per candidate capture of equal/more valuable material.
+        public static final int TWO_BISHOPS_BONUS = 25; // Existing exactly-two-bishops condition.
+    }
+
+    // PAWN STRUCTURE: negative scores. Doubled penalty applies to every pawn in a stacked file.
+    public static final class Pawns {
+        private Pawns() {}
+        public static final int ISOLATED_PAWN_PENALTY = -10, DOUBLED_PAWN_PENALTY = -10;
+    }
+
+    // KING PRESSURE: per enemy attack into the king's 3x3 zone; pinned pieces still exert pressure.
+    public static final class KingPressure {
+        private KingPressure() {}
+        public static final int PAWN = 1, KNIGHT = 2, BISHOP = 2, ROOK = 3, QUEEN = 4;
+        public static final int MULTIPLIER = 2, MAX_PENALTY = 75;
+    }
+
+    // PAWN SHIELD: king file and adjacent files, only while the king is on its home two ranks.
+    // Each file uses one near pawn: one rank ahead preferred; two ahead requires an empty gap.
+    // Missing shelter is negative. Extra file penalties require an enemy rook or queen.
+    // The total fades with OPPONENT phase / Phase.SIDE_FULL; set all five values to zero to disable.
+    public static final class PawnShield {
+        private PawnShield() {}
+        public static final int NEAR_PAWN_BONUS = 10, ADVANCED_PAWN_BONUS = 5;
+        public static final int MISSING_PAWN_PENALTY = -10;
+        public static final int SEMI_OPEN_FILE_PENALTY = -5; // No friendly pawn anywhere on this file.
+        public static final int OPEN_FILE_PENALTY = -5; // Additional penalty if no enemy pawn either.
+    }
+
+    // PHASE: non-pawn material units. Initial side = 12; both sides = 24. Promotions clamp.
+    public static final class Phase {
+        private Phase() {}
+        public static final int MINOR = 1, ROOK = 2, QUEEN = 4;
+        public static final int SIDE_FULL = 4 * MINOR + 2 * ROOK + QUEEN, FULL = 2 * SIDE_FULL;
+    }
+
+    // TERMINAL: correctness scale, not a positional tuning knob; must dominate heuristic scores.
+    public static final int MATE_SCORE = 1_000_000;
+
+    // FUTURE TERMS: define their weights here only when their conditions are implemented/tested.
+    // Coordinated attacks, trade incentives, vulnerability and rook activity remain inactive.
+
+    // POSITION TABLES: engine units, a8..h8 through a1..h1 (one row per board rank).
+    // Preserve explicit legacy colour tables: some bishop/queen entries are asymmetric.
+    // Tables remain private to prevent live mutation; consumers use the accessors below.
+
+    private final static int[] WHITE_PAWN_PREFERRED_COORDINATES = {
+            0,  0,  0,  0,  0,  0,  0,  0,
+            90, 90, 90, 90, 90, 90, 90, 90,
+            30, 30, 40, 60, 60, 40, 30, 30,
+            10, 10, 20, 40, 40, 20, 10, 10,
+            5,  5, 10, 20, 20, 10,  5,  5,
+            0,  0,  0,-10,-10,  0,  0,  0,
+            5, -5,-10,  0,  0,-10, -5,  5,
+            0,  0,  0,  0,  0,  0,  0,  0
+    };
+
+    private final static int[] BLACK_PAWN_PREFERRED_COORDINATES = {
+            0,  0,  0,  0,  0,  0,  0,  0,
+            5, -5,-10,  0,  0,-10, -5,  5,
+            0,  0,  0,-10,-10,  0,  0,  0,
+            5,  5, 10, 20, 20, 10,  5,  5,
+            10, 10, 20, 40, 40, 20, 10, 10,
+            30, 30, 40, 60, 60, 40, 30, 30,
+            90, 90, 90, 90, 90, 90, 90, 90,
+            0,  0,  0,  0,  0,  0,  0,  0
+    };
+
+    private final static int[] WHITE_KNIGHT_PREFERRED_COORDINATES = {
+            -50,-40,-30,-30,-30,-30,-40,-50,
+            -40,-20,  0,  5,  5,  0,-20,-40,
+            -30,  5, 10, 15, 15, 10,  5,-30,
+            -30,  5, 15, 20, 20, 15,  5,-30,
+            -30,  5, 15, 20, 20, 15,  5,-30,
+            -30,  5, 10, 15, 15, 10,  5,-30,
+            -40,-20,  0,  0,  0,  0,-20,-40,
+            -50,-40,-30,-30,-30,-30,-40,-50
+    };
+
+    private final static int[] BLACK_KNIGHT_PREFERRED_COORDINATES = {
+            -50,-40,-30,-30,-30,-30,-40,-50,
+            -40,-20,  0,  0,  0,  0,-20,-40,
+            -30,  5, 10, 15, 15, 10,  5,-30,
+            -30,  5, 15, 20, 20, 15,  5,-30,
+            -30,  5, 15, 20, 20, 15,  5,-30,
+            -30,  5, 10, 15, 15, 10,  5,-30,
+            -40,-20,  0,  5,  5,  0,-20,-40,
+            -50,-40,-30,-30,-30,-30,-40,-50,
+    };
+
+    private final static int[] WHITE_BISHOP_PREFERRED_COORDINATES = {
+            -20,-10,-10,-10,-10,-10,-10,-20,
+            -10,  0,  0,  0,  0,  0,  0,-10,
+            -10,  0,  5, 10, 10,  5,  0,-10,
+            -10,  5,  5, 10, 10,  5,  5,-10,
+            -10,  0, 10, 15, 15, 10,  0,-10,
+            -10, 10, 10, 10, 10, 10, 10,-10,
+            -10,  5,  0,  0,  0,  0,  5,-10,
+            -20,-10,-10,-10,-10,-10,-10,-20
+    };
+
+    private final static int[] BLACK_BISHOP_PREFERRED_COORDINATES = {
+            -20,-10,-10,-10,-10,-10,-10,-20,
+            -10,  5,  0,  0,  0,  0,  5,-10,
+            -10, 10, 10, 10, 10, 10, 10,-10,
+            -10,  0, 10, 15, 15, 10,  0,-10,
+            -10,  5, 10, 15, 15, 10,  5,-10,
+            -10,  0, 10, 10, 10, 10,  0,-10,
+            -10,  0,  0,  0,  0,  0,  0,-10,
+            -20,-10,-10,-10,-10,-10,-10,-20
+    };
+
+    private final static int[] WHITE_ROOK_PREFERRED_COORDINATES = {
+            0,  0,  0,  0,  0,  0,  0,  0,
+            5, 20, 20, 20, 20, 20, 20,  5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            0,  0,  0,  5,  5,  0,  0,  0
+    };
+
+    private final static int[] BLACK_ROOK_PREFERRED_COORDINATES = {
+            0,  0,  0,  5,  5,  0,  0,  0,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            -5,  0,  0,  0,  0,  0,  0, -5,
+            5, 20, 20, 20, 20, 20, 20,  5,
+            0,  0,  0,  0,  0,  0,  0,  0,
+    };
+
+    private final static int[] WHITE_QUEEN_PREFERRED_COORDINATES = {
+            -20,-10,-10, -5, -5,-10,-10,-20,
+            -10,  0,  0,  0,  0,  0,  0,-10,
+            -10,  0,  5,  5,  5,  5,  0,-10,
+            -5,  0,  5, 10, 10,  5,  0, -5,
+            -5,  0,  5, 10, 10,  5,  0, -5,
+            -10,  0,  5,  5,  5,  5,  0,-10,
+            -10,  0,  0,  0,  0,  0,  0,-10,
+            -20,-10,-10, -5, -5,-10,-10,-20
+    };
+
+    private final static int[] BLACK_QUEEN_PREFERRED_COORDINATES = {
+            -20,-10,-10, -5, -5,-10,-10,-20,
+            -10,  0,  5,  0,  0,  0,  0,-10,
+            -10,  5,  5,  5,  5,  5,  0,-10,
+            -5,  0,  5, 10, 10,  5,  0, -5,
+            -5,  0,  5, 10, 10,  5,  0, -5,
+            -10,  0,  5,  5,  5,  5,  0,-10,
+            -10,  0,  0,  0,  0,  0,  0,-10,
+            -20,-10,-10, -5, -5,-10,-10,-20
+    };
+
+    private final static int[] WHITE_KING_PREFERRED_COORDINATES = {
+            -50,-30,-30,-30,-30,-30,-30,-50,
+            -30,-30,  0,  0,  0,  0,-30,-30,
+            -30,-10, 20, 30, 30, 20,-10,-30,
+            -30,-10, 30, 40, 40, 30,-10,-30,
+            -30,-10, 30, 40, 40, 30,-10,-30,
+            -30,-10, 20, 30, 30, 20,-10,-30,
+            -30,-20,-10,  0,  0,-10,-20,-30,
+            -50,-40,-30,-20,-20,-30,-40,-50
+    };
+
+    private final static int[] BLACK_KING_PREFERRED_COORDINATES = {
+            -50,-40,-30,-20,-20,-30,-40,-50,
+            -30,-20,-10,  0,  0,-10,-20,-30,
+            -30,-10, 20, 30, 30, 20,-10,-30,
+            -30,-10, 30, 40, 40, 30,-10,-30,
+            -30,-10, 30, 40, 40, 30,-10,-30,
+            -30,-10, 20, 30, 30, 20,-10,-30,
+            -30,-30,  0,  0,  0,  0,-30,-30,
+            -50,-30,-30,-30,-30,-30,-30,-50
+    };
+
+    private static final int[] KING_MIDDLEGAME = {
+            -30,-40,-40,-50,-50,-40,-40,-30,
+            -30,-40,-40,-50,-50,-40,-40,-30,
+            -30,-40,-40,-50,-50,-40,-40,-30,
+            -30,-40,-40,-50,-50,-40,-40,-30,
+            -20,-30,-30,-40,-40,-30,-30,-20,
+            -10,-20,-20,-20,-20,-20,-20,-10,
+             20, 20,  0,  0,  0,  0, 20, 20,
+             20, 30, 10,  0,  0, 10, 30, 20
+    };
+
+    public static int pawnSquare(boolean white, int square) { return (white ? WHITE_PAWN_PREFERRED_COORDINATES : BLACK_PAWN_PREFERRED_COORDINATES)[square]; }
+    public static int knightSquare(boolean white, int square) { return (white ? WHITE_KNIGHT_PREFERRED_COORDINATES : BLACK_KNIGHT_PREFERRED_COORDINATES)[square]; }
+    public static int bishopSquare(boolean white, int square) { return (white ? WHITE_BISHOP_PREFERRED_COORDINATES : BLACK_BISHOP_PREFERRED_COORDINATES)[square]; }
+    public static int rookSquare(boolean white, int square) { return (white ? WHITE_ROOK_PREFERRED_COORDINATES : BLACK_ROOK_PREFERRED_COORDINATES)[square]; }
+    public static int queenSquare(boolean white, int square) { return (white ? WHITE_QUEEN_PREFERRED_COORDINATES : BLACK_QUEEN_PREFERRED_COORDINATES)[square]; }
+    public static int kingEndgameSquare(boolean white, int square) { return (white ? WHITE_KING_PREFERRED_COORDINATES : BLACK_KING_PREFERRED_COORDINATES)[square]; }
+    public static int kingMiddlegameSquare(boolean white, int square) { return KING_MIDDLEGAME[white ? square : square ^ 56]; }
+}

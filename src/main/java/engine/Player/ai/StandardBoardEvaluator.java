@@ -7,23 +7,13 @@ import engine.pieces.Piece;
 import static engine.pieces.Piece.PieceType.BISHOP;
 
 import engine.board.Move;
+import static engine.config.EvaluationConfig.General.*;
+import static engine.config.EvaluationConfig.MATE_SCORE;
 
 import com.google.common.annotations.VisibleForTesting;
 
 public final class StandardBoardEvaluator
         implements BoardEvaluator {
-
-    //BONUSES
-    private static final int MATE_SCORE = 1_000_000;
-    private final static int CHECK_BONUS = 20;
-    private final static int CASTLE_BONUS = 75;
-    private final static int MOBILITY_MULTIPLIER = 5;
-    private final static int ATTACK_MULTIPLIER = 1;
-    private final static int TWO_BISHOPS_BONUS = 25;
-    //private final static int COORDINATED_ATTACK_MULTIPLIER = 20;
-    //private static final int TRADE_BONUS = 10;
-    //private static final int TRADE_PENALTY = 40;
-    //private static final int VULNERABLE_PENALTY = 2;
 
     private static final StandardBoardEvaluator INSTANCE = new StandardBoardEvaluator();
 
@@ -57,9 +47,9 @@ public final class StandardBoardEvaluator
 
     /** Engine units, from White's perspective. Raw terms remain visible even for terminal boards. */
     public record SideScore(int material, int positioning, int bishopPair, int mobility, int check,
-                            int attacks, int castling, int pawns, int kingSafety) {
+                            int attacks, int castling, int pawns, int kingSafety, int pawnShield) {
         public int total() {
-            return material + positioning + bishopPair + mobility + check + attacks + castling + pawns + kingSafety;
+            return material + positioning + bishopPair + mobility + check + attacks + castling + pawns + kingSafety + pawnShield;
         }
     }
 
@@ -80,13 +70,13 @@ public final class StandardBoardEvaluator
         }
         return new SideScore(material, positioning, bishops == 2 ? TWO_BISHOPS_BONUS : 0,
                 mobility(player), kingThreats(player), attacks(player), castle(player),
-                pawnStructure(player), kingSafety(player));
+                pawnStructure(player), kingSafety(player), PawnShieldAnalyzer.score(player));
     }
 
     public String evaluationDetails(final Board board, final int depth) {
         Breakdown details = breakdown(board, depth);
         return "Scores use engine units; positive favors White.\n"
-                + "Material phase: " + KingPositionEvaluator.phase(board) + "/24 (0 = endgame)\n"
+                + "Material phase: " + KingPositionEvaluator.phase(board) + "/" + engine.config.EvaluationConfig.Phase.FULL + " (0 = endgame)\n"
                 + formatSide("White", details.white()) + "\n" + formatSide("Black", details.black())
                 + "\nRaw White - Black = " + details.heuristicScore()
                 + "\nResult = " + details.result().reason()
@@ -98,7 +88,8 @@ public final class StandardBoardEvaluator
                 + "\nBishop pair: " + side.bishopPair() + "\nMobility (candidate moves): " + side.mobility()
                 + "\nCheck: " + side.check() + "\nAttacks (candidate captures): " + side.attacks()
                 + "\nCastling: " + side.castling() + "\nPawn structure: " + side.pawns()
-                + "\nKing safety (king-zone pressure): " + side.kingSafety() + "\nTotal: " + side.total() + "\n";
+                + "\nKing safety (king-zone pressure): " + side.kingSafety()
+                + "\nPawn shield (opponent-phase scaled): " + side.pawnShield() + "\nTotal: " + side.total() + "\n";
     }
     @VisibleForTesting
     private static int score(final Player player,
@@ -112,7 +103,8 @@ public final class StandardBoardEvaluator
                 castle(player) +
                 pieceEvaluations(player) + 
                 pawnStructure(player) +
-                kingSafety(player);
+                kingSafety(player) +
+                PawnShieldAnalyzer.score(player);
 
         /* switch (gamePhase) {
             case OPENING:
@@ -124,7 +116,7 @@ public final class StandardBoardEvaluator
                 break;
 
             case ENDGAME:
-                score += kingSafety(player); 
+                score += kingSafety(player);
                 score += pawnStructure(player);
                 score += pieceActivity(player) / 2;
                 break;
@@ -192,7 +184,7 @@ public final class StandardBoardEvaluator
             return 0;
         }
 
-        return (int) (player.getLegalMoves().size() * 10.0f / opponentMoves);
+        return (int) (player.getLegalMoves().size() * (float) MOBILITY_RATIO_SCALE / opponentMoves);
     }
 
     private static int kingThreats(final Player player) {

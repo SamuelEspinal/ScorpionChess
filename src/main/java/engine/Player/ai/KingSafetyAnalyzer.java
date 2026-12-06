@@ -3,12 +3,10 @@ package engine.Player.ai;
 import engine.Player.Player;
 import engine.board.Board;
 import engine.pieces.Piece;
+import static engine.config.EvaluationConfig.KingPressure.*;
 
 public final class KingSafetyAnalyzer {
     private static final KingSafetyAnalyzer INSTANCE = new KingSafetyAnalyzer();
-    // Conservative initial weights; match testing is still required.
-    private static final int PRESSURE_MULTIPLIER = 2;
-    private static final int MAX_KING_DANGER = 75;
 
     private KingSafetyAnalyzer() {}
 
@@ -29,15 +27,16 @@ public final class KingSafetyAnalyzer {
                 }
             }
         }
-        return -Math.min(MAX_KING_DANGER, pressure * PRESSURE_MULTIPLIER);
+        return -Math.min(MAX_PENALTY, pressure * MULTIPLIER);
     }
 
     private static int attackWeight(final Piece piece) {
         return switch (piece.getPieceType()) {
-            case PAWN -> 1;
-            case KNIGHT, BISHOP -> 2;
-            case ROOK -> 3;
-            case QUEEN -> 4;
+            case PAWN -> PAWN;
+            case KNIGHT -> KNIGHT;
+            case BISHOP -> BISHOP;
+            case ROOK -> ROOK;
+            case QUEEN -> QUEEN;
             case KING -> 0;
         };
     }

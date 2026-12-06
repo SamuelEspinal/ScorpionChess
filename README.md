@@ -79,6 +79,12 @@ Static exchange evaluation estimates material gain after legal recaptures on a m
 
 Search reuses the game result already computed for an immutable position when evaluating it, avoiding duplicate rule/legality scans. Optional subsystem profiling and a warmed fixed-position comparison command are documented in [the test README](src/test/README.md#opt-in-search-profiling). Profiling is disabled during normal play; these comparisons measure implementation cost, not Elo.
 
+## Evaluation tuning
+
+All active object-engine evaluation weights and positional tables live in [EvaluationConfig.java](src/main/java/engine/config/EvaluationConfig.java). Future evaluation terms must define their weights there too. Groups document material, general bonuses, pawn structure, king pressure, pawn shield, phase and terminal scoring; private square tables retain their existing colour-specific values. Pawn shelter is reported separately in Evaluate Board and fades with the opponent's remaining material. Search limits and ordering policies are separate from evaluation weights.
+
+Edit the config, rebuild with the Maven wrapper, then restart the application. Values are fixed during a search; there is no live reload. Material changes also affect SEE/capture ordering. Terminal scales are correctness constraints. After intentional tuning, review the fixed score/table baselines and run verification; update expected values only when the new behavior is understood.
+
 ## Saved games
 
 The File menu supports loading/pasting/exporting six-field FEN and loading/saving one PGN mainline. Failed imports preserve the current game. Saves replace UTF-8 files after complete serialization; overwrite confirmation is handled by the desktop UI.
