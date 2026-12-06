@@ -119,3 +119,5 @@ The current Table constructor still creates a visible singleton JFrame. Session/
 Do not bypass construction with Unsafe, test source text instead of behavior, or introduce sleep-based GUI tests to claim native window coverage.
 
 Six-field FEN, mainline PGN and draw counters/repetition have passing round-trip and failure tests. PGN accepts one game; comments/annotations/variations are discarded rather than retained. Material detection is conservative; intended-next-move claim UI, automatic AI choice of optional claims, arbitrary locked dead-position solving and bitboard parity remain outside this scope.
+
+KingPawnDistanceAnalyzer: TestKingPawnDistance adds five tests, including an independent king-walk BFS over 4096 square pairs and phase/blocker/colour/terminal checks. Step 7 clean verify: 905 total checks. The two single-passer evaluation baselines are now +/-242 (previous +/-250), with the new term explicitly isolated.

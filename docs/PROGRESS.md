@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: protected passed pawns (item 6) implemented and verified; items 1–6 are complete. Next is king distance around passed pawns (item 7). Commit/push each finished step before reporting back.
+Current focus: step 7 implemented/verified. User authorized separate commits/pushes for steps 7–10; next is step 8 (passed-pawn path control). Commit/push each finished step before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -18,7 +18,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 4 | Add pawn-safe mobility | Implemented / verified: geometry/capture/symmetry tests, benchmark comparison and cost report |
 | 5 | Connected-rook evaluation | Implemented / verified: visible unordered pairs, blockers, promotions, undo and component/corpus reports |
 | 6 | Protected passed pawns | Implemented / verified: friendly pawn support, phase/blockade interaction, symmetry and component/corpus reports |
-| 7 | King distance around passed pawns | Pending |
+| 7 | King distance around passed pawns | Implemented / verified: 905 total checks |
 | 8 | Passed-pawn path control | Pending |
 | 9 | Scale king-zone pressure by attacking material | Pending |
 | 10 | Review candidate-capture attack bonus | Pending |
@@ -37,6 +37,10 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Step 7 — king distance around passers (December 6): added KingPawnDistanceAnalyzer and a separate pawnKingDistance SideScore/diagnostic term. Shared PassedPawnAnalyzer.isEligible preserves frontmost/passed/rank eligibility. From relative rank 4, compare both kings' Chebyshev distance to the next pawn square: (enemy minus friendly) * 4, capped at +/-24 per pawn, tapered by remaining endgame phase and reduced by the existing immediate-blocker percentage. All policy constants live in EvaluationConfig.PassedPawns. This estimates access, not legal king routes, tempo or guaranteed promotion. Research: https://chessprogramming.org/King_Pawn_Tropism; our stop-square formula/weights are project choices.
+
+Verification: clean headless offline verify passed 902 Surefire + 3 packaged checks (905 total), zero failures/errors/skips; target/step7-verify.log. Five new tests cover all 4096 square-pair distances against an independent king-walk BFS, both colours/signs, eligible/advanced/frontmost conditions, phase/blockade, turn/read-only diagnostics and terminal draw override. Existing mate/search oracles pass. Fixed white/black single-passer baselines deliberately change +/-250 -> +/-242 (defending king is two steps closer to d7/d2, an 8-point adjustment); old-component baseline subtraction now excludes this separate term. Benchmark before/after changes are recorded in target/step7-comparison.txt; all 24 tasks pass. No strength or native-window/hosted-CI claim. Architecture/readme updated. User's SearchConfig edits remain excluded. Step 8 next; finish each step with its own commit/push.
 
 Protected passed pawns (December 6): PassedPawnAnalyzer adds a single support increment to each existing eligible frontmost passer with a friendly pawn one diagonal behind it. EvaluationConfig.PassedPawns.PROTECTED_MIDDLEGAME_BONUS / PROTECTED_ENDGAME_BONUS centralize the initial 10/20 values. Add to the respective rank bonuses before phase blending, then apply the existing immediate-blocker percentage to the combined value. Two defenders still give one increment; same-rank neighbours, same-file pawns, enemy pieces, non-pawns and invalid pawn ranks do not supply support. The defender need not itself be passed. Pinned pawns count geometrically, consistent with the other pawn-control heuristics. Passed/frontmost qualification is unchanged; no move pruning or legal-recapture/promotion guarantee is introduced. Evaluate Board names support in the existing passedPawns aggregate.
 

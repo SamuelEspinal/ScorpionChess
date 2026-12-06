@@ -13,9 +13,8 @@ public final class PassedPawnAnalyzer {
         int score = 0, phase = KingPositionEvaluator.phase(player.getCurrentBoard());
         boolean white = player.getAlliance().isWhite();
         for (Piece pawn : player.getActivePieces()) {
-            if (pawn.getPieceType() != Piece.PieceType.PAWN) continue;
+            if (!isEligible(player, pawn)) continue;
             int square = pawn.getPiecePosition(), row = square / 8, file = square % 8;
-            if (row == 0 || row == 7 || !isFrontmost(player, row, file, white) || !isPassed(player, row, file, white)) continue;
             int rank = white ? 8 - row : row + 1;
             boolean protectedPawn = isPawnSupported(player, row, file);
             int middlegame = middlegame(rank) + (protectedPawn ? PROTECTED_MIDDLEGAME_BONUS : 0);
@@ -26,6 +25,13 @@ public final class PassedPawnAnalyzer {
             score += bonus;
         }
         return score;
+    }
+
+    static boolean isEligible(Player player, Piece pawn) {
+        if (pawn.getPieceType() != Piece.PieceType.PAWN || pawn.getPieceAlliance() != player.getAlliance()) return false;
+        int row = pawn.getPiecePosition() / 8, file = pawn.getPiecePosition() % 8;
+        boolean white = player.getAlliance().isWhite();
+        return row > 0 && row < 7 && isFrontmost(player, row, file, white) && isPassed(player, row, file, white);
     }
 
     private static boolean isPawnSupported(Player player, int row, int file) {

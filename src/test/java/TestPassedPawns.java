@@ -134,7 +134,7 @@ class TestPassedPawns {
         var details = evaluator.breakdown(board, 0);
         assertEquals(100, details.white().passedPawns());
         assertEquals(0, details.black().passedPawns());
-        assertEquals(250, details.score());
+        assertEquals(242, details.score()); // 250 existing terms, minus 8 for the defending king's closer stop-square access.
         assertEquals(details.heuristicScore(), details.score());
         assertTrue(evaluator.evaluationDetails(board, 0).contains("Passed pawns (support/phase/blockade adjusted): 100"));
         assertEquals(before, FenUtilities.createFENFromGame(board));

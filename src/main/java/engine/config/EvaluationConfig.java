@@ -49,6 +49,9 @@ public final class EvaluationConfig {
         // Once per eligible passer attacked diagonally by a friendly pawn, even if pinned; never per defender.
         // Add before phase blending and the immediate-blocker discount; zero disables the respective phase bonus.
         public static final int PROTECTED_MIDDLEGAME_BONUS = 10, PROTECTED_ENDGAME_BONUS = 20;
+        // Endgame-only king proximity to the passer's next square (Chebyshev distance), relative rank >= 4.
+        // Opponent distance minus friendly distance; clamp per pawn, then phase/blocker scale. Zero weight disables.
+        public static final int KING_DISTANCE_WEIGHT = 4, KING_DISTANCE_MAX_BONUS = 24, KING_DISTANCE_MIN_RANK = 4;
 
         public static int middlegame(int relativeRank) { return MIDDLEGAME[relativeRank]; }
         public static int endgame(int relativeRank) { return ENDGAME[relativeRank]; }

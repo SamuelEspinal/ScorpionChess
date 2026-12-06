@@ -47,9 +47,9 @@ public final class StandardBoardEvaluator
 
     /** Engine units, from White's perspective. Raw terms remain visible even for terminal boards. */
     public record SideScore(int material, int positioning, int bishopPair, int mobility, int check,
-                            int attacks, int pawns, int kingSafety, int pawnShield, int rookActivity, int passedPawns) {
+                            int attacks, int pawns, int kingSafety, int pawnShield, int rookActivity, int passedPawns, int pawnKingDistance) {
         public int total() {
-            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield + rookActivity + passedPawns;
+            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield + rookActivity + passedPawns + pawnKingDistance;
         }
     }
 
@@ -71,7 +71,7 @@ public final class StandardBoardEvaluator
         return new SideScore(material, positioning, bishopColors == 3 ? BISHOP_PAIR_BONUS : 0,
                 mobility(player), kingThreats(player), attacks(player),
                 pawnStructure(player), kingSafety(player), PawnShieldAnalyzer.score(player), RookStructureAnalyzer.score(player),
-                PassedPawnAnalyzer.score(player));
+                PassedPawnAnalyzer.score(player), KingPawnDistanceAnalyzer.score(player));
     }
 
     public String evaluationDetails(final Board board, final int depth) {
@@ -93,7 +93,8 @@ public final class StandardBoardEvaluator
                 + "\nKing safety (king-zone pressure): " + side.kingSafety()
                 + "\nPawn shield (opponent-phase scaled): " + side.pawnShield()
                 + "\nRook activity (files/seventh rank/connections): " + side.rookActivity()
-                + "\nPassed pawns (support/phase/blockade adjusted): " + side.passedPawns() + "\nTotal: " + side.total() + "\n";
+                + "\nPassed pawns (support/phase/blockade adjusted): " + side.passedPawns()
+                + "\nPasser king distance (endgame): " + side.pawnKingDistance() + "\nTotal: " + side.total() + "\n";
     }
     @VisibleForTesting
     private static int score(final Player player,
@@ -109,7 +110,8 @@ public final class StandardBoardEvaluator
                 kingSafety(player) +
                 PawnShieldAnalyzer.score(player) +
                 RookStructureAnalyzer.score(player) +
-                PassedPawnAnalyzer.score(player);
+                PassedPawnAnalyzer.score(player) +
+                KingPawnDistanceAnalyzer.score(player);
 
         /* switch (gamePhase) {
             case OPENING:
