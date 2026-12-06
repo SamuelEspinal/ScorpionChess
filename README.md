@@ -95,6 +95,14 @@ Passed pawns receive advancement bonuses that grow toward promotion and increase
 
 The bishop-pair bonus applies once when friendly bishops occupy both square colours. Promoted bishops count; two same-colour bishops do not qualify. The weight remains `EvaluationConfig.General.BISHOP_PAIR_BONUS = 25`.
 
+## Opening repertoire data (prepared; gameplay integration pending)
+
+[The editable repertoire](src/main/resources/book/classical-repertoire.tsv) contains 104 named source paths across 36 families, rooted in `1.e4`, `1.d4`, `1.c4` and `1.Nf3`. It uses selected CC0 [Lichess opening-name data](https://github.com/lichess-org/chess-openings) pinned to revision `48a8c0e733facfdc9a3723fe882e51ec28014074`. Opening names/lines do not certify best moves or playing strength.
+
+[OpeningBookConfig.java](src/main/java/engine/config/OpeningBookConfig.java) defines profile ceilings: quiet 16 plies (8 full moves), mainline 24 (12), forcing 32 (16), sideline 12 (6). Each row has a smaller/equal `max_plies`, and short source paths stop earlier; current eligible paths span 5–28 plies. The full source PGN remains in the file for provenance. See [data format, family inventory and research notes](src/main/resources/book/README.txt).
+
+Every source sequence is replayed through the production PGN/SAN codec in tests. Position lookup, move preferences, gameplay fallback and book-menu activation remain pending; the application still searches normally. Rebuild/restart after changing bundled repertoire data or its Java config.
+
 ## Saved games
 
 The File menu supports loading/pasting/exporting six-field FEN and loading/saving one PGN mainline. Failed imports preserve the current game. Saves replace UTF-8 files after complete serialization; overwrite confirmation is handled by the desktop UI.

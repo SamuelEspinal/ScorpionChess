@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: opening book/repertoire promoted to next priority (revised item 1); planning only. Bishop pair is completed item 3; benchmark expansion remains pending item 2. Commit/push each finished step before reporting back.
+Current focus: opening repertoire research/data prepared and verified; roadmap item 1 remains in progress until gameplay lookup/configuration/UI/lifecycle integration passes. Bishop pair is completed item 3; benchmark expansion remains pending item 2. Commit/push each finished step before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -12,7 +12,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 
 | # | Change | Status |
 | --- | --- | --- |
-| 1 | Position-based opening book and curated repertoire | Next priority / planned |
+| 1 | Position-based opening book and curated repertoire | In progress: 104 paths / 36 families validated; gameplay lookup pending |
 | 2 | Expand tactical/endgame benchmark positions | Pending |
 | 3 | Correct bishop-pair detection | Implemented / verified, 591 total checks |
 | 4 | Add pawn-safe mobility | Pending |
@@ -37,6 +37,16 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Opening repertoire research/data increment (December 6): user requested research into many classical openings, suitable response branches/depths and a separate editable file. Reviewed Chess Programming Wiki's opening-book guidance; Chess.com guides for Ruy Lopez, Italian, Sicilian, Queen's Gambit, French, Caro-Kann, London and Nimzo-Indian; and Lichess's CC0 opening-name data. Pinned upstream revision 48a8c0e733facfdc9a3723fe882e51ec28014074 and selected 104 PGN paths across 36 families. The upstream data identifies names/positions and does not certify best play; no move-quality weights or win-rate claims were inferred from entry frequency. Exact source sequences/names and source a.tsv..e.tsv file IDs are retained.
+
+Added src/main/resources/book/classical-repertoire.tsv with stable IDs, family, ECO/name, depth profile, max_plies, full source PGN and source-file provenance. Added OpeningBookConfig for the resource path/profile ceilings: quiet 16 plies (8 full moves), mainline 24 (12), forcing 32 (16), sideline 12 (6). These are our initial design choices, not literature-prescribed optimal depths. Per-path caps may be lower and never exceed available PGN; current eligible paths span 5–28 plies, most around 6–10 full moves. Do not pad short sources with guessed moves. Full source tails beyond a cap remain data for provenance, not eligible book moves. Added bundled book/README.txt with source/license/selection notes, every family's count/depth range and integration requirements.
+
+Families: Ruy Lopez, Italian, Scotch, Four Knights, Petroff, Vienna, King's Gambit, Philidor, Bishop's Opening, Open Sicilian, Anti-Sicilians, French, Caro-Kann, Scandinavian, Pirc, Modern, Alekhine, Queen's Gambit Declined/Accepted, Slav, Semi-Slav, Nimzo-Indian, Queen's Indian, King's Indian, Grunfeld, Catalan, Bogo-Indian, Benoni, Benko, Dutch, London, Colle, Trompowsky, English, Reti and King's Indian Attack. The four initial roots are e4/d4/c4/Nf3. Coverage includes exact later response branches, not scripts chosen solely from the opponent's first move.
+
+Verification: clean headless wrapper verify passes 694 Surefire checks plus two packaged-JAR checks (696 total), zero failures/errors/skips. New TestOpeningRepertoireData supplies 104 complete PGN replay/depth/metadata checks plus a catalog check for unique IDs/paths, 36 families and the four roots. Log target/opening-repertoire-verification.log. JAR rebuilt and inspected to contain OpeningBookConfig plus both book resources. Existing rule, search-oracle, budget, evaluator and lifecycle checks also pass. Native windows/hosted CI were not exercised; no playing-strength claim is made.
+
+Implemented: researched repertoire data, configurable depth policy, validation, source attribution and documentation. Still pending: production data reader, position-keyed edge lookup, explicit position-level move preferences/seeded variety, legal rebinding/live snapshot validation, out-of-book fallback integration, controller lifecycle tests, runtime configuration and enabling the existing disabled menu. A conservative active profile/quality review should precede activation; corpus branch counts must not become move-quality weights. Roadmap item 1 is not complete. User's local SearchConfig edit (1,000,000 nodes / 10,000 ms) is preserved outside this commit; verification/build includes that local state. Supporting AI documents stay excluded except progress; this entry accompanies the research/data commit/push on feat/ai-improvements.
 
 Opening-book priority revision (December 6): user reported awkward opening play and requested adding prepared opening replies early in the roadmap. Added opening book/repertoire as new item 1; the original 20 items shift to 2–21 (bishop pair now 3, completed; benchmark pack now 2, pending; controlled matches now 17, deferred; measurement gates now 18–21). Planning only: no opening book/data/UI activation is implemented in this increment.
 
