@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: step 7 implemented/verified. User authorized separate commits/pushes for steps 7–10; next is step 8 (passed-pawn path control). Commit/push each finished step before reporting back.
+Current focus: steps 7–8 implemented/verified; next is authorized step 9 (material-scaled king pressure).
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -19,7 +19,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 5 | Connected-rook evaluation | Implemented / verified: visible unordered pairs, blockers, promotions, undo and component/corpus reports |
 | 6 | Protected passed pawns | Implemented / verified: friendly pawn support, phase/blockade interaction, symmetry and component/corpus reports |
 | 7 | King distance around passed pawns | Implemented / verified: 905 total checks |
-| 8 | Passed-pawn path control | Pending |
+| 8 | Passed-pawn path control | Implemented / verified: 911 total checks |
 | 9 | Scale king-zone pressure by attacking material | Pending |
 | 10 | Review candidate-capture attack bonus | Pending |
 | 11 | Countermove ordering | Pending |
@@ -37,6 +37,10 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Step 8 — passed-pawn path control (December 6): added PassedPawnPathAnalyzer and separate pawnPath SideScore/diagnostic. For eligible rank-4+ passers, inspect empty forward squares through promotion, stopping before the first occupied square. Current-placement geometric control scores friendly-only +2, enemy-only -3, contested -1; neutral squares zero. Clamp per passer to +/-12 and taper by endgame phase. Weights/minimum rank/cap live in EvaluationConfig.PassedPawns. Immediate occupancy remains handled by the old blocker discount; the path term does not infer future attacks, routes, tempo or promotion certainty. Extracted existing KingSafetyAnalyzer geometry to shared GeometricAttacks; kings control adjacent squares for path analysis but remain weight-zero in king pressure. Pinned controls remain geometric. Reference: https://chessprogramming.org/Passed_Pawn (control of stop/telestop); exact weights are project choices.
+
+Clean headless offline verify passed 908 Surefire + 3 packaged checks (911 total), zero failures/errors/skips; target/step8-verify.log. Six new tests cover friendly/enemy/contested control, immediate/distant/friendly blockers, edges/colour/turn, king control, eligibility and diagnostic/read-only/terminal behavior; existing king-attack geometry regressions and search oracles pass. Fixed evaluation baselines unchanged. All 24 benchmark tasks pass; comparison target/step8-comparison.txt records changed scores/nodes/PVs rather than treating an old search choice as ground truth. No Elo, route-solving or native-window/hosted-CI claim. Shared attack rules are current-position facts, not legal recapture guarantees. Architecture/tests/readme updated. Step 9 next; SearchConfig edits and local AI documents remain excluded from commit.
 
 Step 7 — king distance around passers (December 6): added KingPawnDistanceAnalyzer and a separate pawnKingDistance SideScore/diagnostic term. Shared PassedPawnAnalyzer.isEligible preserves frontmost/passed/rank eligibility. From relative rank 4, compare both kings' Chebyshev distance to the next pawn square: (enemy minus friendly) * 4, capped at +/-24 per pawn, tapered by remaining endgame phase and reduced by the existing immediate-blocker percentage. All policy constants live in EvaluationConfig.PassedPawns. This estimates access, not legal king routes, tempo or guaranteed promotion. Research: https://chessprogramming.org/King_Pawn_Tropism; our stop-square formula/weights are project choices.
 

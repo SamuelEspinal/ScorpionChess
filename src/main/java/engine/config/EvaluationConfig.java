@@ -52,6 +52,10 @@ public final class EvaluationConfig {
         // Endgame-only king proximity to the passer's next square (Chebyshev distance), relative rank >= 4.
         // Opponent distance minus friendly distance; clamp per pawn, then phase/blocker scale. Zero weight disables.
         public static final int KING_DISTANCE_WEIGHT = 4, KING_DISTANCE_MAX_BONUS = 24, KING_DISTANCE_MIN_RANK = 4;
+        // Empty promotion-path squares before the first blocker: current geometric control, including pinned pieces/kings.
+        // Friendly-only / enemy-only / contested; cap per pawn and taper to zero at full middlegame phase.
+        public static final int PATH_FRIENDLY_BONUS = 2, PATH_ENEMY_PENALTY = -3, PATH_CONTESTED_PENALTY = -1;
+        public static final int PATH_MAX_BONUS = 12, PATH_MIN_RANK = 4;
 
         public static int middlegame(int relativeRank) { return MIDDLEGAME[relativeRank]; }
         public static int endgame(int relativeRank) { return ENDGAME[relativeRank]; }

@@ -124,3 +124,5 @@ Only the original piece set is bundled. Additional artwork and exchange analysis
 The reproducible artifact from this build is the executable JAR above. Existing `.exe` files and the historical Launch4j log are not regenerated or validated by Maven. A maintained Launch4j configuration, runtime bundling decision, installer/signing process and Windows GUI acceptance checks remain release work; do not treat old executables as builds of the current source.
 
 Passer king access is a separate endgame term: from relative rank 4, compare king distances to the pawn's next square, capped per passer and discounted for blockers. Weights/cap/minimum rank live in `EvaluationConfig.PassedPawns`; geometric distance does not prove promotion.
+
+Passer path control is reported separately: current friendly-only, enemy-only and contested control of empty forward squares is scored until the first blocker, with endgame taper. Policy weights/caps live in `EvaluationConfig.PassedPawns`; occupied squares and future pawn races are distinct.
