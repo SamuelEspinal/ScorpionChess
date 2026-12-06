@@ -46,6 +46,9 @@ public final class EvaluationConfig {
         private static final int[] MIDDLEGAME = {0, 0, 5, 10, 15, 25, 40, 60, 0};
         private static final int[] ENDGAME = {0, 0, 10, 20, 35, 60, 100, 160, 0};
         public static final int BLOCKED_PERCENT = 25; // Retain this percentage if any piece occupies the next square.
+        // Once per eligible passer attacked diagonally by a friendly pawn, even if pinned; never per defender.
+        // Add before phase blending and the immediate-blocker discount; zero disables the respective phase bonus.
+        public static final int PROTECTED_MIDDLEGAME_BONUS = 10, PROTECTED_ENDGAME_BONUS = 20;
 
         public static int middlegame(int relativeRank) { return MIDDLEGAME[relativeRank]; }
         public static int endgame(int relativeRank) { return ENDGAME[relativeRank]; }

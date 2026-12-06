@@ -93,7 +93,7 @@ public final class StandardBoardEvaluator
                 + "\nKing safety (king-zone pressure): " + side.kingSafety()
                 + "\nPawn shield (opponent-phase scaled): " + side.pawnShield()
                 + "\nRook activity (files/seventh rank/connections): " + side.rookActivity()
-                + "\nPassed pawns (phase/blockade adjusted): " + side.passedPawns() + "\nTotal: " + side.total() + "\n";
+                + "\nPassed pawns (support/phase/blockade adjusted): " + side.passedPawns() + "\nTotal: " + side.total() + "\n";
     }
     @VisibleForTesting
     private static int score(final Player player,

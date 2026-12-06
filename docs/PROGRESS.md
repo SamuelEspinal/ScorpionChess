@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: connected-rook evaluation (item 5) implemented and verified; items 1–5 are complete. Next is protected passed pawns (item 6). Commit/push each finished step before reporting back.
+Current focus: protected passed pawns (item 6) implemented and verified; items 1–6 are complete. Next is king distance around passed pawns (item 7). Commit/push each finished step before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -17,7 +17,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 3 | Correct bishop-pair detection | Implemented / verified, 591 total checks |
 | 4 | Add pawn-safe mobility | Implemented / verified: geometry/capture/symmetry tests, benchmark comparison and cost report |
 | 5 | Connected-rook evaluation | Implemented / verified: visible unordered pairs, blockers, promotions, undo and component/corpus reports |
-| 6 | Protected passed pawns | Pending |
+| 6 | Protected passed pawns | Implemented / verified: friendly pawn support, phase/blockade interaction, symmetry and component/corpus reports |
 | 7 | King distance around passed pawns | Pending |
 | 8 | Passed-pawn path control | Pending |
 | 9 | Scale king-zone pressure by attacking material | Pending |
@@ -37,6 +37,16 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Protected passed pawns (December 6): PassedPawnAnalyzer adds a single support increment to each existing eligible frontmost passer with a friendly pawn one diagonal behind it. EvaluationConfig.PassedPawns.PROTECTED_MIDDLEGAME_BONUS / PROTECTED_ENDGAME_BONUS centralize the initial 10/20 values. Add to the respective rank bonuses before phase blending, then apply the existing immediate-blocker percentage to the combined value. Two defenders still give one increment; same-rank neighbours, same-file pawns, enemy pieces, non-pawns and invalid pawn ranks do not supply support. The defender need not itself be passed. Pinned pawns count geometrically, consistent with the other pawn-control heuristics. Passed/frontmost qualification is unchanged; no move pruning or legal-recapture/promotion guarantee is introduced. Evaluate Board names support in the existing passedPawns aggregate.
+
+Reviewed CPW Passed Pawn and Protected Passed Pawn (https://chessprogramming.org/Passed_Pawn, https://chessprogramming.org/Protected_Passed_Pawn). The concept supports a structural evaluation preference; the numerical 10/20 weights and blocker interaction are project design choices, not measured optimal values. King-distance/path-control terms remain future items 7/8. Commented trade/coordination/vulnerability terms stay inactive.
+
+Verification: clean offline headless Maven verify passed 897 Surefire + 3 packaged checks (900 total), zero failures/errors/skips; log target/protected-passers-verification.log. New TestProtectedPassedPawns adds 10 checks: 1128 unordered friendly pawn placements with colour reflection (2256 total comparisons), direction/edges/invalid ranks, either/both defenders, false defenders, non-passed defenders, frontmost/passed exclusions, pinned support, phase 0/1/2/12/24 and promotion clamping, friendly/enemy immediate blockers, actual move/undo exact snapshots, turn/colour diagnostics, mate and automatic draw overrides. Existing enemy-pawn geometry, fixed evaluation totals, search oracles, lifecycle/book and packaging regressions pass. A draft test expectation was corrected to account for the target pawn protecting an advanced neighbour in the opposite direction; no engine defect was reproduced.
+
+Component effect: target/protected-passers-evaluation.txt records the endgame passedPawns aggregate changing 160 -> 180 for a d6 passer supported by c5 (and colour reflection), on either turn. target/protected-passers-position-comparison.txt compares saved pre-change 35e5274 and current reports with identical corpus/depth/node limits: all 24 moves/scores/nodes/PVs/statuses are unchanged. These shallow corpus positions have no effective protected-passer difference, so focused component checks establish the new behavior. Results do not quantify playing strength, solve races or validate all middlegame tradeoffs; matches/calibration remain deferred/gated. Native windows and hosted CI were not exercised.
+
+Updated README/test guide, local architecture/roadmap and CI component-report upload configuration. Item 6 meets its acceptance criteria; item 7 (king distance around passed pawns) remains next/unimplemented. User's local SearchConfig edits remain outside the commit; supporting AI documents stay excluded except progress. Commit/push this step on feat/ai-improvements.
 
 Connected-rook evaluation (December 6): RookStructureAnalyzer adds EvaluationConfig.Rooks.CONNECTED_PAIR_BONUS = 10 per unordered friendly rook pair sharing an unobstructed rank/file. From each rook, right/down rays stop at the first occupied square, counting the pair only if that square contains a friendly rook. Scanning only these canonical directions prevents counting each direction twice; a middle rook blocks the outer pair, so three collinear rooks form two connections. Any intervening piece blocks the outer pair. Promoted rooks qualify; pinned rooks remain geometrically connected. This is a structural preference, not a legal-recapture guarantee. No move legality, snapshots, terminal policy, search pruning or commented-out coordination/trade/vulnerability terms changed.
 

@@ -136,7 +136,7 @@ class TestPassedPawns {
         assertEquals(0, details.black().passedPawns());
         assertEquals(250, details.score());
         assertEquals(details.heuristicScore(), details.score());
-        assertTrue(evaluator.evaluationDetails(board, 0).contains("Passed pawns (phase/blockade adjusted): 100"));
+        assertTrue(evaluator.evaluationDetails(board, 0).contains("Passed pawns (support/phase/blockade adjusted): 100"));
         assertEquals(before, FenUtilities.createFENFromGame(board));
     }
 

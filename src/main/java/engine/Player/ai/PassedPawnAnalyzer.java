@@ -17,12 +17,27 @@ public final class PassedPawnAnalyzer {
             int square = pawn.getPiecePosition(), row = square / 8, file = square % 8;
             if (row == 0 || row == 7 || !isFrontmost(player, row, file, white) || !isPassed(player, row, file, white)) continue;
             int rank = white ? 8 - row : row + 1;
-            int bonus = (middlegame(rank) * phase + endgame(rank) * (FULL - phase)) / FULL;
+            boolean protectedPawn = isPawnSupported(player, row, file);
+            int middlegame = middlegame(rank) + (protectedPawn ? PROTECTED_MIDDLEGAME_BONUS : 0);
+            int endgame = endgame(rank) + (protectedPawn ? PROTECTED_ENDGAME_BONUS : 0);
+            int bonus = (middlegame * phase + endgame * (FULL - phase)) / FULL;
             int next = square + 8 * player.getAlliance().getDirection();
             if (player.getCurrentBoard().getPiece(next) != null) bonus = bonus * BLOCKED_PERCENT / 100;
             score += bonus;
         }
         return score;
+    }
+
+    private static boolean isPawnSupported(Player player, int row, int file) {
+        int supportRow = row - player.getAlliance().getDirection();
+        if (supportRow < 1 || supportRow > 6) return false; // Pawns on promotion/home piece ranks are invalid.
+        return friendlyPawnAt(player, supportRow, file - 1) || friendlyPawnAt(player, supportRow, file + 1);
+    }
+
+    private static boolean friendlyPawnAt(Player player, int row, int file) {
+        if (file < 0 || file > 7) return false;
+        Piece piece = player.getCurrentBoard().getPiece(row * 8 + file);
+        return piece != null && piece.getPieceAlliance() == player.getAlliance() && piece.getPieceType() == Piece.PieceType.PAWN;
     }
 
     private static boolean isFrontmost(Player player, int row, int file, boolean white) {
