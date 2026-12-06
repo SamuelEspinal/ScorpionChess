@@ -18,7 +18,7 @@ class TestEvaluationBaseline {
                 {"black-mated", "k7/1Q6/2K5/8/8/8/8/8 b - - 0 1"},
                 {"stalemate", "k7/2Q5/2K5/8/8/8/8/8 b - - 0 1"}
         };
-        // Replace the candidate-move ratio with linear king-safe piece activity.
+        // Linear king-safe piece activity. Castling-bonus removal leaves these uncastled fixtures unchanged.
         int[] expectedScores = {0, 0, 972, -972, 532, 1_000_000, 0};
         int[] beforeMobility = {0, 0, 1251, -1251, 746};
         StringBuilder report = new StringBuilder("Evaluation baseline at depth 0; positive favors White.\n\n");

@@ -20,7 +20,6 @@ public final class EvaluationConfig {
     public static final class General {
         private General() {}
         public static final int CHECK_BONUS = 20; // Giving check, once per side.
-        public static final int CASTLE_BONUS = 75; // Existing historical castled flag.
         public static final int ATTACK_MULTIPLIER = 1; // Per candidate capture of equal/more valuable material.
         public static final int TWO_BISHOPS_BONUS = 25; // Existing exactly-two-bishops condition.
     }

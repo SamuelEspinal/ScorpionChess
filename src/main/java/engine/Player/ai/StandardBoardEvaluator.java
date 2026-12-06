@@ -47,9 +47,9 @@ public final class StandardBoardEvaluator
 
     /** Engine units, from White's perspective. Raw terms remain visible even for terminal boards. */
     public record SideScore(int material, int positioning, int bishopPair, int mobility, int check,
-                            int attacks, int castling, int pawns, int kingSafety, int pawnShield) {
+                            int attacks, int pawns, int kingSafety, int pawnShield) {
         public int total() {
-            return material + positioning + bishopPair + mobility + check + attacks + castling + pawns + kingSafety + pawnShield;
+            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield;
         }
     }
 
@@ -69,7 +69,7 @@ public final class StandardBoardEvaluator
             if (piece.getPieceType() == BISHOP) bishops++;
         }
         return new SideScore(material, positioning, bishops == 2 ? TWO_BISHOPS_BONUS : 0,
-                mobility(player), kingThreats(player), attacks(player), castle(player),
+                mobility(player), kingThreats(player), attacks(player),
                 pawnStructure(player), kingSafety(player), PawnShieldAnalyzer.score(player));
     }
 
@@ -87,7 +87,7 @@ public final class StandardBoardEvaluator
         return name + "\nMaterial: " + side.material() + "\nPositioning: " + side.positioning()
                 + "\nBishop pair: " + side.bishopPair() + "\nMobility (king-safe N/B/R/Q moves): " + side.mobility()
                 + "\nCheck: " + side.check() + "\nAttacks (candidate captures): " + side.attacks()
-                + "\nCastling: " + side.castling() + "\nPawn structure: " + side.pawns()
+                + "\nPawn structure: " + side.pawns()
                 + "\nKing safety (king-zone pressure): " + side.kingSafety()
                 + "\nPawn shield (opponent-phase scaled): " + side.pawnShield() + "\nTotal: " + side.total() + "\n";
     }
@@ -100,7 +100,6 @@ public final class StandardBoardEvaluator
         return  mobility(player) +
                 kingThreats(player) +
                 attacks(player) +
-                castle(player) +
                 pieceEvaluations(player) + 
                 pawnStructure(player) +
                 kingSafety(player) +
@@ -183,10 +182,6 @@ public final class StandardBoardEvaluator
 
     private static int check(final Player player) {
         return player.getOpponent().isInCheck() ? CHECK_BONUS : 0;
-    }
-
-    private static int castle(final Player player) {
-        return player.isCastled() ? CASTLE_BONUS : 0;
     }
 
     private static int pawnStructure(final Player player) {

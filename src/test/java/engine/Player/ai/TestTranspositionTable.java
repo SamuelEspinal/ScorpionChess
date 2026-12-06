@@ -63,7 +63,7 @@ class TestTranspositionTable {
         assertNull(TranspositionTable.StoredMove.of(promotion).bind(Board.createStandardBoard()));
     }
 
-    @Test void keysIncludeEvaluationHistoryAndPieceMoveFlags() {
+    @Test void keysPreserveCastlingStateAndPieceMoveFlags() {
         Board first = position(Alliance.WHITE, new King(Alliance.WHITE, square("g1"), false, true, false, false),
                 new King(Alliance.BLACK, square("g8"), false, false));
         Board second = position(Alliance.WHITE, new King(Alliance.WHITE, square("g1"), false, false, false, false),

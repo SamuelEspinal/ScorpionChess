@@ -2,11 +2,19 @@
 
 Last updated: December 6, 2026.
 
-Current focus: king-safe linear mobility is verified; save it on feat/ai-improvements, then remove the permanent historical castling bonus.
+Current focus: historical castling bonus removed and verified on feat/ai-improvements. Mobility checkpoint 2501dfd is committed/pushed; each completed step must be committed/pushed before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
 ## Resume here
+
+Latest castling-evaluation increment (December 6): user authorized the full change and established a standing workflow: always commit and push completed work before reporting completion, rather than waiting until the next step. Committed/pushed the verified mobility checkpoint as 2501dfd on feat/ai-improvements, then implemented this focused correction. Supporting AI documents remain excluded except progress; architecture stays updated locally.
+
+Removed General.CASTLE_BONUS (75), the evaluator castle() helper and the redundant castling field/line from SideScore/diagnostics. Current king placement, pawn shelter and geometric enemy pressure continue to evaluate safety. A castled king and an otherwise identical uncastled king now score equally. Other weights and terminal policy are unchanged. Correction to the earlier chat rationale: King.movePiece already clears isCastled on the next ordinary king move, so the old bonus did not survive that move; it could persist into an endgame while the king stayed on its castled square. No King/Player/Board/session rules were changed. Castling flags/rights, move generation, snapshot undo and conservative transposition-key flags are retained; cache test naming now describes preserved rule state rather than an evaluation dependency.
+
+Twelve new checks cover flag-independent complete breakdowns/scores for both sides at three material phases, four real castling cases (both colours and directions), piece relocation, rights removal, halfmove/fullmove counters and exact GameSession undo, plus current shelter and endgame king activity. The seven established score baselines remain 0, 0, +972, -972, 532, 1000000, 0 because none carries a castled flag; the new flag-comparison fixtures would previously differ by 75 and now have zero difference.
+
+Clean headless wrapper verify passes 532 Surefire checks plus two packaged-JAR checks (534 total), zero failures/errors/skips; playable JAR rebuilt. Log target/castling-evaluation-verification.log, component report target/evaluation-baseline.txt. Existing rule, search-oracle, budget, cache, FEN/PGN, GUI-adapter and packaging regressions pass. Native top-level windows and hosted CI were not exercised. No playing-strength or Elo claim is made. README, test documentation and local architecture updated. This entry accompanies the castling-evaluation save on feat/ai-improvements.
 
 December 6 continuation: user authorized saving/pushing mobility, removing the historical castling bonus with tests/documentation, then committing/pushing that change separately. Standing preference: commit and push each finished step before reporting completion. Supporting AI documents remain excluded except progress; earlier uncommitted statements become historical after their checkpoints.
 

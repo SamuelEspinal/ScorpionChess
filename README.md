@@ -87,6 +87,8 @@ Edit the config, rebuild with the Maven wrapper, then restart the application. V
 
 Mobility scores king-safe knight/bishop/rook/queen destinations at 4/4/2/1 points per move, including captures. It excludes moves exposing the king and removes the old candidate-count ratio. Pawn and king moves have separate evaluation terms; a king-safe destination can still be attacked or lose material.
 
+King safety uses current placement, pawn shelter and enemy pressure. Castling itself grants no fixed evaluation bonus; the engine retains castling state and exact undo behavior.
+
 ## Saved games
 
 The File menu supports loading/pasting/exporting six-field FEN and loading/saving one PGN mainline. Failed imports preserve the current game. Saves replace UTF-8 files after complete serialization; overwrite confirmation is handled by the desktop UI.
