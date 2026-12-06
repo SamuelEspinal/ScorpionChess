@@ -132,3 +132,5 @@ Passer path control is reported separately: current friendly-only, enemy-only an
 King-zone pressure now scales with the opponent's remaining non-pawn material. Sparse positions retain a small signal and checked kings retain full pressure; terminal mates remain separate. Scale floors and cap live in `EvaluationConfig.KingPressure`.
 
 Capture threats now reward only legal captures with positive SEE gain, once per victim, using `EvaluationConfig.CaptureThreats` (5 percent of gain capped at 300, at most 15 points per target). Equal/losing/illegal captures and king targets earn nothing. This costs more than the previous candidate counter; set `GAIN_PERCENT = 0` and rebuild to disable. SEE approximates exchanges and does not prove a forced tactical win.
+
+Search uses Principal Variation Search: later alternatives get narrow probes and promising in-window results receive full re-searches. Scores and legal moves are unchanged at an equal completed horizon; node effects depend on the position.

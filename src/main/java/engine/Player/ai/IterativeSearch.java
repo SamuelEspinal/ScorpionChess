@@ -17,7 +17,7 @@ import static engine.Player.ai.SearchResult.StopReason.*;
 public final class IterativeSearch {
     private final LongSupplier clock;
     private final int cacheCapacity, pawnCacheCapacity;
-    private final boolean historyEnabled, exchangeEnabled, counterEnabled;
+    private final boolean historyEnabled, exchangeEnabled, counterEnabled, pvsEnabled;
     public IterativeSearch() { this(System::nanoTime, 16_384); }
     public IterativeSearch(boolean cacheEnabled) { this(System::nanoTime, cacheEnabled ? 16_384 : 0); }
     IterativeSearch(LongSupplier clock) { this(clock, 16_384); }
@@ -32,6 +32,9 @@ public final class IterativeSearch {
         this(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled, PawnStructureCache.DEFAULT_CAPACITY);
     }
     IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled, int pawnCacheCapacity) {
+        this(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled, pawnCacheCapacity, true);
+    }
+    IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled, int pawnCacheCapacity, boolean pvsEnabled) {
         if (cacheCapacity < 0) throw new IllegalArgumentException("Negative cache capacity");
         if (pawnCacheCapacity < 0) throw new IllegalArgumentException("Negative pawn-cache capacity");
         this.clock = clock;
@@ -40,6 +43,7 @@ public final class IterativeSearch {
         this.exchangeEnabled = exchangeEnabled;
         this.counterEnabled = counterEnabled;
         this.pawnCacheCapacity = pawnCacheCapacity;
+        this.pvsEnabled = pvsEnabled;
     }
 
     public SearchResult search(Board board, SearchLimits limits) {
@@ -81,7 +85,7 @@ public final class IterativeSearch {
     private final class Run {
         final SearchLimits limits;
         final long started = clock.getAsLong();
-        long nodes;
+        long nodes, pvsProbes, pvsResearches;
         final QuietMoveOrdering quietMoves = new QuietMoveOrdering(historyEnabled, counterEnabled);
         long cacheHits, cacheCutoffs;
         final TranspositionTable table = cacheCapacity == 0 ? null : new TranspositionTable(cacheCapacity);
@@ -192,7 +196,7 @@ public final class IterativeSearch {
         SearchResult finish(Move move, Integer score, int depth, List<Move> pv, SearchResult.StopReason reason) {
             return new SearchResult(move, score, depth, nodes,
                     TimeUnit.NANOSECONDS.toMillis(clock.getAsLong() - started), pv, reason,
-                    cacheHits, cacheCutoffs, table == null ? 0 : table.size());
+                    cacheHits, cacheCutoffs, table == null ? 0 : table.size(), pvsProbes, pvsResearches);
         }
 
         int terminal(Board board, GameResult result, int ply) {
@@ -236,7 +240,16 @@ public final class IterativeSearch {
                 var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
                 List<Move> hint = move.equals(preferred) ? previousPv : List.of();
-                Value child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                Value child;
+                if (pvsEnabled && !line.isEmpty() && beta - alpha > 1) {
+                    pvsProbes++;
+                    child = full(transition.getToBoard(), depth - 1, white ? alpha : beta - 1,
+                            white ? alpha + 1 : beta, ply + 1, hint);
+                    if (child.score() > alpha && child.score() < beta) {
+                        pvsResearches++;
+                        child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                    }
+                } else child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
                 if (white ? child.score() > best : child.score() < best) {
                     best = child.score(); line = prepend(move, child.line());
                 }
