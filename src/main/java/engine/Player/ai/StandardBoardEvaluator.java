@@ -47,9 +47,9 @@ public final class StandardBoardEvaluator
 
     /** Engine units, from White's perspective. Raw terms remain visible even for terminal boards. */
     public record SideScore(int material, int positioning, int bishopPair, int mobility, int check,
-                            int attacks, int pawns, int kingSafety, int pawnShield) {
+                            int attacks, int pawns, int kingSafety, int pawnShield, int rookActivity) {
         public int total() {
-            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield;
+            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield + rookActivity;
         }
     }
 
@@ -70,7 +70,7 @@ public final class StandardBoardEvaluator
         }
         return new SideScore(material, positioning, bishops == 2 ? TWO_BISHOPS_BONUS : 0,
                 mobility(player), kingThreats(player), attacks(player),
-                pawnStructure(player), kingSafety(player), PawnShieldAnalyzer.score(player));
+                pawnStructure(player), kingSafety(player), PawnShieldAnalyzer.score(player), RookStructureAnalyzer.score(player));
     }
 
     public String evaluationDetails(final Board board, final int depth) {
@@ -89,7 +89,8 @@ public final class StandardBoardEvaluator
                 + "\nCheck: " + side.check() + "\nAttacks (candidate captures): " + side.attacks()
                 + "\nPawn structure: " + side.pawns()
                 + "\nKing safety (king-zone pressure): " + side.kingSafety()
-                + "\nPawn shield (opponent-phase scaled): " + side.pawnShield() + "\nTotal: " + side.total() + "\n";
+                + "\nPawn shield (opponent-phase scaled): " + side.pawnShield()
+                + "\nRook activity (files/seventh rank): " + side.rookActivity() + "\nTotal: " + side.total() + "\n";
     }
     @VisibleForTesting
     private static int score(final Player player,
@@ -103,7 +104,8 @@ public final class StandardBoardEvaluator
                 pieceEvaluations(player) + 
                 pawnStructure(player) +
                 kingSafety(player) +
-                PawnShieldAnalyzer.score(player);
+                PawnShieldAnalyzer.score(player) +
+                RookStructureAnalyzer.score(player);
 
         /* switch (gamePhase) {
             case OPENING:
@@ -191,10 +193,6 @@ public final class StandardBoardEvaluator
     private static int kingSafety(final Player player) {
         return KingSafetyAnalyzer.get().kingSafetyScore(player);
     }
-
-/*  private static int rookStructure(final Player player, final Board board) {
-        return RookStructureAnalyzer.getInstance().rookStructureScore(player, board);
-    } */
 
     /* private static int pieceActivity(final Player player) {
         int activityScore = 0;

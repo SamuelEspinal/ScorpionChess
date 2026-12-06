@@ -1,88 +1,47 @@
 package engine.Player.ai;
 
-import static engine.pieces.Piece.PieceType.ROOK;
-
-import java.util.Collection;
-import java.util.stream.Collectors;
-
 import engine.Player.Player;
-import engine.pieces.Piece;
 import engine.board.Board;
+import engine.pieces.Piece;
+import static engine.config.EvaluationConfig.Rooks.*;
 
+/** Pawn-defined files and purposeful seventh-rank occupation, scored once per rook. */
 public final class RookStructureAnalyzer {
+    private RookStructureAnalyzer() {}
 
-    private static final RookStructureAnalyzer INSTANCE = new RookStructureAnalyzer();
-    private static final int OPEN_COLUMN_ROOK_BONUS = 45;
-    private static final int SEMI_OPEN_COLUMN_ROOK_BONUS = 20;
-    private static final int CONNECTED_ROOK_BONUS = 20;
-    private static final int NO_BONUS = 0;
-
-    private RookStructureAnalyzer() {
-    }
-
-    public static RookStructureAnalyzer getInstance() {
-        return INSTANCE;
-    }
-
-    public int rookStructureScore(final Player player, final Board board) {
-        final Collection<Piece> playerRooks = getPlayerRooks(player);
-
-        if (playerRooks.isEmpty()) {
-            return NO_BONUS; // no rooks, no bonus
+    public static int score(Player player) {
+        int friendlyFiles = 0, enemyFiles = 0, score = 0;
+        for (Piece piece : player.getActivePieces()) {
+            if (piece.getPieceType() == Piece.PieceType.PAWN) friendlyFiles |= 1 << (piece.getPiecePosition() % 8);
         }
-
-        final int[] piecesOnColumns = getPiecesOnColumns(board);
-        return calculateRookBonus(playerRooks, piecesOnColumns);
-    }
-
-    private Collection<Piece> getPlayerRooks(final Player player) {
-        return player.getActivePieces().stream()
-                .filter(piece -> piece.getPieceType() == ROOK)
-                .collect(Collectors.toList());
-    }
-
-    private int[] getPiecesOnColumns(final Board board) {
-        final int[] piecesOnColumns = new int[8]; // 8 columns
-
-        for (final Piece piece : board.getAllPieces()) {
-            int column = piece.getPiecePosition() % 8;
-            piecesOnColumns[column]++;
+        for (Piece piece : player.getOpponent().getActivePieces()) {
+            if (piece.getPieceType() == Piece.PieceType.PAWN) enemyFiles |= 1 << (piece.getPiecePosition() % 8);
         }
-        return piecesOnColumns;
-    }
-
-    private int calculateRookBonus(final Collection<Piece> rooks, final int[] piecesOnColumns) {
-        int bonus = NO_BONUS;
-
-        for (final Piece rook : rooks) {
-            int column = rook.getPiecePosition() % 8;
-            if (piecesOnColumns[column] == 1) { // Rook is alone on the file
-                bonus += OPEN_COLUMN_ROOK_BONUS;
-            } else if (piecesOnColumns[column] == 2) { // Semi-open file (only one opposing piece)
-                bonus += SEMI_OPEN_COLUMN_ROOK_BONUS;
-            }
-            bonus += calculateConnectedRookBonus(rooks, rook);
-        }
-        return bonus;
-    }
-
-    private int calculateConnectedRookBonus(final Collection<Piece> rooks, final Piece rook) {
-        for (final Piece otherRook : rooks) {
-            if (otherRook != rook) {
-                if (isConnectedHorizontally(rook, otherRook) || isConnectedVertically(rook, otherRook)) {
-                    return CONNECTED_ROOK_BONUS;
-                }
+        int seventhRow = player.getAlliance().isWhite() ? 1 : 6;
+        int enemyBackRow = player.getAlliance().isWhite() ? 0 : 7;
+        boolean kingOnBackRank = player.getOpponent().getPlayerKing().getPiecePosition() / 8 == enemyBackRow;
+        for (Piece rook : player.getActivePieces()) {
+            if (rook.getPieceType() != Piece.PieceType.ROOK) continue;
+            int file = 1 << (rook.getPiecePosition() % 8);
+            if ((friendlyFiles & file) == 0) score += (enemyFiles & file) == 0 ? OPEN_FILE_BONUS : SEMI_OPEN_FILE_BONUS;
+            if (rook.getPiecePosition() / 8 == seventhRow && (kingOnBackRank || hasPawnTarget(player, rook))) {
+                score += SEVENTH_RANK_BONUS;
             }
         }
-        return NO_BONUS;
+        return score;
     }
 
-    private boolean isConnectedHorizontally(final Piece rook1, final Piece rook2) {
-        return rook1.getPiecePosition() / 8 == rook2.getPiecePosition() / 8; 
-    }
-
-    private boolean isConnectedVertically(final Piece rook1, final Piece rook2) {
-        return rook1.getPiecePosition() % 8 == rook2.getPiecePosition() % 8;
+    private static boolean hasPawnTarget(Player player, Piece rook) {
+        Board board = player.getCurrentBoard();
+        int row = rook.getPiecePosition() / 8, column = rook.getPiecePosition() % 8;
+        for (int direction : new int[]{-1, 1}) {
+            for (int file = column + direction; file >= 0 && file < 8; file += direction) {
+                Piece piece = board.getPiece(row * 8 + file);
+                if (piece == null) continue;
+                if (piece.getPieceAlliance() != player.getAlliance() && piece.getPieceType() == Piece.PieceType.PAWN) return true;
+                break;
+            }
+        }
+        return false;
     }
 }
-

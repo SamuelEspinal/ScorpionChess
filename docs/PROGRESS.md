@@ -2,11 +2,21 @@
 
 Last updated: December 6, 2026.
 
-Current focus: historical castling bonus removed and verified on feat/ai-improvements. Mobility checkpoint 2501dfd is committed/pushed; each completed step must be committed/pushed before reporting back.
+Current focus: open/semi-open rook files and purposeful seventh-rank activity implemented and verified on feat/ai-improvements. Each completed step must be committed/pushed before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
 ## Resume here
+
+Latest rook-activity increment (December 6): user authorized implementation and explicitly added seventh-rank activity to the scope. Replaced the unused RookStructureAnalyzer (which counted all pieces to classify files and awarded unvalidated connected-rook points) with a focused static score(Player). All new weights live in EvaluationConfig.Rooks: OPEN_FILE_BONUS 20, SEMI_OPEN_FILE_BONUS 10, SEVENTH_RANK_BONUS 15. The standalone connected-rook bonus is not enabled.
+
+Each rook gets one exclusive file classification: no pawns of either colour anywhere on its file = open; no friendly pawns but at least one enemy pawn = semi-open; otherwise no file bonus. Non-pawn blockers do not change this pawn-defined classification. Doubled/promoted rooks each receive their own file score, with no additional connectivity reward. A seventh-rank bonus is additive once per rook, on White rank 7 / Black rank 2, provided the enemy king remains on its back rank OR the rook has a horizontally unobstructed enemy pawn target on that rank. Either colour's first blocking piece stops the target ray; multiple targets or satisfying both conditions never stack the seventh bonus. This is structural activity, not proof of a safe tactic or an extra move-legality filter.
+
+StandardBoardEvaluator now includes rookActivity in its typed breakdown, diagnostic output and heuristic total. Removed the obsolete commented adapter to the previous analyzer API. Fifteen new checks cover no rooks; open/semi-open/friendly-blocked files; pawn positions anywhere on a file; irrelevant adjacent files/non-pawn blockers; doubled/promoted/opposing rooks; correct relative seventh rank and purposeful occupation; clear/blocked targets in both horizontal directions and colours; exclusive file/additive single seventh scoring; read-only/report consistency; and mate/draw overrides. All existing tactical-search oracles, cache/order/budget and castling-history invariance checks pass.
+
+Clean headless wrapper verify passes 547 Surefire checks plus two packaged-JAR checks (549 total), zero failures/errors/skips; playable JAR rebuilt. Log target/rook-activity-verification.log, component report target/evaluation-baseline.txt. Seven score baselines are 0, 0, +972, -972, 552, 1000000, 0. Only the rook ending changes (532 to 552) from one open file; subtracting the new rook differential reproduces the previous scores exactly. New seventh-rank fixtures directly anchor the additional 15-point term for both colours. Baseline tests now compare against the immediately preceding evaluator; the earlier historical mobility-ratio helper was removed. No measured strength or Elo gain is claimed.
+
+README, test coverage and local architecture updated. Supporting AI documents remain excluded except progress. This entry accompanies the rook-activity commit/push on feat/ai-improvements under the standing completion workflow. Prior checkpoints: mobility 2501dfd and castling evaluation 87efe3f are committed/pushed. Native top-level windows and hosted CI were not exercised. Connected-rook bonuses, calibrated difficulty/match testing and Lichess integration remain future work.
 
 Latest castling-evaluation increment (December 6): user authorized the full change and established a standing workflow: always commit and push completed work before reporting completion, rather than waiting until the next step. Committed/pushed the verified mobility checkpoint as 2501dfd on feat/ai-improvements, then implemented this focused correction. Supporting AI documents remain excluded except progress; architecture stays updated locally.
 

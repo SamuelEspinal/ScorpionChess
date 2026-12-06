@@ -37,6 +37,15 @@ public final class EvaluationConfig {
         public static final int ISOLATED_PAWN_PENALTY = -10, DOUBLED_PAWN_PENALTY = -10;
     }
 
+    // ROOK ACTIVITY: per rook; open and semi-open are exclusive, seventh rank is additive.
+    public static final class Rooks {
+        private Rooks() {}
+        public static final int OPEN_FILE_BONUS = 20; // No pawns of either colour anywhere on the file.
+        public static final int SEMI_OPEN_FILE_BONUS = 10; // No friendly pawns; at least one enemy pawn.
+        // White rank 7 / Black rank 2, with enemy king on its back rank OR an unblocked pawn target along the rank.
+        public static final int SEVENTH_RANK_BONUS = 15;
+    }
+
     // KING PRESSURE: per enemy attack into the king's 3x3 zone; pinned pieces still exert pressure.
     public static final class KingPressure {
         private KingPressure() {}
@@ -67,7 +76,7 @@ public final class EvaluationConfig {
     public static final int MATE_SCORE = 1_000_000;
 
     // FUTURE TERMS: define their weights here only when their conditions are implemented/tested.
-    // Coordinated attacks, trade incentives, vulnerability and rook activity remain inactive.
+    // Coordinated attacks, trade incentives, vulnerability and connected-rook bonuses remain inactive.
 
     // POSITION TABLES: engine units, a8..h8 through a1..h1 (one row per board rank).
     // Preserve explicit legacy colour tables: some bishop/queen entries are asymmetric.
