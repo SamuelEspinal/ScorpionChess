@@ -24,11 +24,12 @@ public final class EvaluationConfig {
         public static final int BISHOP_PAIR_BONUS = 25; // Once per side with bishops on both square colours, including promotions.
     }
 
-    // MOBILITY: per king-safe N/B/R/Q candidate destination (captures included), no ratios.
+    // MOBILITY: per king-safe N/B/R/Q destination, excluding enemy pawn control by default; no ratios.
     // Pawn moves/promotions and king moves/castling are scored by their separate evaluation terms.
     public static final class Mobility {
         private Mobility() {}
         public static final int KNIGHT = 4, BISHOP = 4, ROOK = 2, QUEEN = 1;
+        public static final boolean EXCLUDE_ENEMY_PAWN_ATTACKS = true; // Includes pinned-pawn control; evaluation only, never search pruning.
     }
 
     // PAWN STRUCTURE: negative scores. Doubled penalty applies to every pawn in a stacked file.

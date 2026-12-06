@@ -115,7 +115,7 @@ class TestMobilityAnalyzer {
         var details = evaluator.breakdown(board, 0);
         assertEquals(32, details.white().mobility());
         assertEquals(0, details.black().mobility());
-        assertTrue(evaluator.evaluationDetails(board, 0).contains("Mobility (king-safe N/B/R/Q moves): 32"));
+        assertTrue(evaluator.evaluationDetails(board, 0).contains("Mobility (king-safe N/B/R/Q; pawn filter on): 32"));
         // This fixture is an automatic material draw; raw components remain visible.
         assertEquals(0, details.score());
     }
@@ -133,7 +133,11 @@ class TestMobilityAnalyzer {
                 if (move.isAttack() && move.getAttackedPiece().getPieceType() == Piece.PieceType.KING) continue;
                 boolean legal = reference.currentPlayer().makeMove(move).getMoveStatus().isDone();
                 assertEquals(legal, MobilityAnalyzer.isLegalPieceMove(reference.currentPlayer(), move), move.toString());
-                if (legal) expected += switch (type) {
+                boolean pawnControlled = reference.getAllPieces().stream()
+                        .filter(p -> p.getPieceAlliance() != side && p.getPieceType() == Piece.PieceType.PAWN)
+                        .anyMatch(p -> move.getDestinationCoordinate() / 8 == p.getPiecePosition() / 8 + p.getPieceAlliance().getDirection()
+                                && Math.abs(move.getDestinationCoordinate() % 8 - p.getPiecePosition() % 8) == 1);
+                if (legal && (!Mobility.EXCLUDE_ENEMY_PAWN_ATTACKS || !pawnControlled)) expected += switch (type) {
                     case KNIGHT -> Mobility.KNIGHT;
                     case BISHOP -> Mobility.BISHOP;
                     case ROOK -> Mobility.ROOK;

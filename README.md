@@ -85,7 +85,7 @@ All active object-engine evaluation weights and positional tables live in [Evalu
 
 Edit the config, rebuild with the Maven wrapper, then restart the application. Gameplay search budgets live separately in `SearchConfig`: `MAX_NODES_PER_MOVE = 100_000` and `MAX_MILLIS_PER_MOVE = 3_000` (milliseconds). Setup Game supplies maximum depth; any one of depth, nodes or time can end the search. Values are fixed during a search; there is no live reload. Material changes also affect SEE/capture ordering. Terminal scales are correctness constraints. After intentional tuning, review the fixed score/table baselines and run verification; update expected values only when the new behavior is understood.
 
-Mobility scores king-safe knight/bishop/rook/queen destinations at 4/4/2/1 points per move, including captures. It excludes moves exposing the king and removes the old candidate-count ratio. Pawn and king moves have separate evaluation terms; a king-safe destination can still be attacked or lose material.
+Mobility scores king-safe knight/bishop/rook/queen destinations at 4/4/2/1 points per move. By default, destinations controlled by enemy pawns earn no mobility points, including defended captures; geometric control includes pinned pawns and empty diagonals. Capturing an undefended pawn can still count. `EvaluationConfig.Mobility.EXCLUDE_ENEMY_PAWN_ATTACKS` controls this policy. Pawn and king moves have separate terms. This evaluation filter does not prune legal moves or prove safety from other pieces; tactical search can still choose sacrifices.
 
 King safety uses current placement, pawn shelter and enemy pressure. Castling itself grants no fixed evaluation bonus; the engine retains castling state and exact undo behavior.
 

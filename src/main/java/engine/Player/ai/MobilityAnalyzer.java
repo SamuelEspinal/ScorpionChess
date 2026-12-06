@@ -5,7 +5,7 @@ import engine.board.Move;
 import engine.pieces.Piece;
 import static engine.config.EvaluationConfig.Mobility.*;
 
-/** Weighted N/B/R/Q activity after excluding moves that expose their own king. */
+/** Weighted N/B/R/Q activity excluding own-king exposure and, optionally, enemy pawn control. */
 public final class MobilityAnalyzer {
     private static final int[][] KNIGHT_STEPS = {{-2,-1}, {-2,1}, {-1,-2}, {-1,2}, {1,-2}, {1,2}, {2,-1}, {2,1}};
 
@@ -15,9 +15,24 @@ public final class MobilityAnalyzer {
         int score = 0;
         for (Move move : player.getLegalMoves()) {
             int weight = weight(move.getMovedPiece());
-            if (weight != 0 && isLegalPieceMove(player, move)) score += weight;
+            if (weight != 0 && (!EXCLUDE_ENEMY_PAWN_ATTACKS || isPawnSafeDestination(player, move))
+                    && isLegalPieceMove(player, move)) score += weight;
         }
         return score;
+    }
+
+    // Pawn control is geometric, including pinned pawns and empty diagonals. Pawn pushes do not control squares.
+    // A captured pawn cannot control its own square; another pawn protecting it still excludes that capture.
+    static boolean isPawnSafeDestination(Player player, Move move) {
+        int destination = move.getDestinationCoordinate(), column = destination % 8;
+        int row = destination / 8 - player.getOpponent().getAlliance().getDirection();
+        return !enemyPawnAt(player, row, column - 1) && !enemyPawnAt(player, row, column + 1);
+    }
+
+    private static boolean enemyPawnAt(Player player, int row, int column) {
+        if (row < 0 || row > 7 || column < 0 || column > 7) return false;
+        Piece piece = player.getCurrentBoard().getPiece(row * 8 + column);
+        return piece != null && piece.getPieceAlliance() != player.getAlliance() && piece.getPieceType() == Piece.PieceType.PAWN;
     }
 
     private static int weight(Piece piece) {

@@ -86,7 +86,8 @@ public final class StandardBoardEvaluator
 
     private static String formatSide(String name, SideScore side) {
         return name + "\nMaterial: " + side.material() + "\nPositioning: " + side.positioning()
-                + "\nBishop pair: " + side.bishopPair() + "\nMobility (king-safe N/B/R/Q moves): " + side.mobility()
+                + "\nBishop pair: " + side.bishopPair() + "\nMobility (king-safe N/B/R/Q; pawn filter "
+                + (engine.config.EvaluationConfig.Mobility.EXCLUDE_ENEMY_PAWN_ATTACKS ? "on" : "off") + "): " + side.mobility()
                 + "\nCheck: " + side.check() + "\nAttacks (candidate captures): " + side.attacks()
                 + "\nPawn structure: " + side.pawns()
                 + "\nKing safety (king-zone pressure): " + side.kingSafety()
