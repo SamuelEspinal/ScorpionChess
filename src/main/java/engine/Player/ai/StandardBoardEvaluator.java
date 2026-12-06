@@ -36,7 +36,11 @@ public final class StandardBoardEvaluator
 
     @Override
     public int evaluate(final Board board, final int depth) {
-        final GameResult result = GameResult.forBoard(board);
+        return evaluate(board, depth, GameResult.forBoard(board));
+    }
+
+    /** Search-only path: result must have just been computed for this immutable board. */
+    int evaluate(final Board board, final int depth, final GameResult result) {
         if (result.reason() == GameResult.Reason.CHECKMATE) {
             final int remainingDepth = Math.min(Math.max(depth, 0), 1_000);
             final int mateScore = MATE_SCORE + remainingDepth;

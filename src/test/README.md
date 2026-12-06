@@ -32,6 +32,7 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 | engine.Player.ai.TestTranspositionTable | Bounded/colliding buckets, mate normalization, exact/lower/upper bound gates, depth/history guards, first-move/castling flags, snapshot/underpromotion rebinding, cache-on/off equality, draw/repetition contexts and a reproducible node-count comparison |
 | engine.Player.ai.TestQuietMoveOrdering | Killer slot replacement/deduplication, side/snapshot handling, bounded depth-weighted history, capture/promotion exclusion, sorting hierarchy, search resets and five history-on/off score/node/PV comparisons |
 | engine.Player.ai.TestStaticExchangeEvaluator | Legal least-attacker exchange estimates, recapture choice/decline, blockers/x-rays, pins, king recapture safety, en passant, promotions, cancellation/read-only behavior and SEE-on/off ordering/search comparisons |
+| engine.Player.ai.TestSearchProfiler | Exclusive nested timing, exception propagation, immutable/fresh measurements, profiling/search equivalence, known-result evaluation parity including terminal draws/mates, exact redundant-check removal and budget fallback |
 | gui.TestPreferencesMenu | Real Swing menu clicks on EDT: three colour choices, cancellation, immediate highlight redraw, flip callbacks and explained disabled features |
 | gui.TestGameSetupForm | Settings load/restore, typed-depth acceptance, discarded edits including invalid text, and rejection of fractional/malformed/out-of-range depth |
 | gui.TestPieceImages | All 12 bundled piece types at normal/captured sizes, cache reuse across redraws and piece positions, resource closure on success/failure and preserved aspect ratio |
@@ -39,7 +40,17 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 
 `testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
 
-Latest clean verification passes 469 Surefire checks plus two packaged-application integration checks (471 total), zero failures/errors/skips. SEE adds 20 checks. Full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+Latest clean verification passes 482 Surefire checks plus two packaged-application integration checks (484 total), zero failures/errors/skips. Profiling/result reuse adds 13 checks. Full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+
+## Opt-in search profiling
+
+After building with `verify` (or `package`, which also compiles test helpers), run on Windows:
+
+~~~powershell
+java "-Djava.awt.headless=true" -cp "target/test-classes;target/ScorpionChess-1.0-SNAPSHOT.jar" engine.Player.ai.SearchBenchmark current
+~~~
+
+On Linux/macOS replace the classpath semicolon with a colon. The helper is test-only and is not shipped inside the application JAR. It warms three fixed-depth fixtures, alternates seven timed pairs of duplicate-check reference versus optimized search, verifies scores/node counts, and writes `target/search-profile-current.txt`. Separate instrumented profiles give exclusive times/call counts for result checks, evaluation, explicit search/SEE validation, SEE, ordering and cache work. Internal legal scans within result checks remain in that category; these are subsystem boundaries, not exhaustive global method counters. Timings include OS/JIT/GC variability, so CI does not assert a speed threshold. Normal gameplay profiling stays disabled; use ample limits when comparing completed depths.
 
 Gameplay uses `IterativeSearch`; `TestSearchRegression` continues to cover the older fixed-depth alpha-beta reference. The new active-search oracle includes tactical leaf extensions and uses no alpha-beta pruning. Deadline tests use an injected monotonic clock rather than sleeps.
 

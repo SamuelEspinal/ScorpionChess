@@ -2,8 +2,10 @@ package engine.Player.ai;
 
 import engine.board.Board;
 import engine.board.Move;
+import engine.Player.MoveTransition;
 import engine.pieces.Piece;
 import java.util.Comparator;
+import java.util.function.Function;
 
 /** Material-only, least-valuable-legal-attacker estimate on one exchange square. */
 public final class StaticExchangeEvaluator {
@@ -13,15 +15,19 @@ public final class StaticExchangeEvaluator {
     public static Integer estimate(Move move) { return estimate(move, () -> {}); }
 
     static Integer estimate(Move move, Runnable checkpoint) {
-        checkpoint.run();
-        if (move == null || move.getBoard() == null) throw new IllegalArgumentException("A board-bound move is required");
-        var transition = move.getBoard().currentPlayer().makeMove(move);
-        if (!transition.getMoveStatus().isDone()) return null;
-        if (QuietMoveOrdering.isQuiet(move)) return 0;
-        return gain(move) - reply(transition.getToBoard(), move.getDestinationCoordinate(), checkpoint);
+        return estimate(move, checkpoint, candidate -> candidate.getBoard().currentPlayer().makeMove(candidate));
     }
 
-    private static int reply(Board board, int target, Runnable checkpoint) {
+    static Integer estimate(Move move, Runnable checkpoint, Function<Move, MoveTransition> validate) {
+        checkpoint.run();
+        if (move == null || move.getBoard() == null) throw new IllegalArgumentException("A board-bound move is required");
+        var transition = validate.apply(move);
+        if (!transition.getMoveStatus().isDone()) return null;
+        if (QuietMoveOrdering.isQuiet(move)) return 0;
+        return gain(move) - reply(transition.getToBoard(), move.getDestinationCoordinate(), checkpoint, validate);
+    }
+
+    private static int reply(Board board, int target, Runnable checkpoint, Function<Move, MoveTransition> validate) {
         checkpoint.run();
         var candidates = board.currentPlayer().getLegalMoves().stream()
                 .filter(move -> move.isAttack() && move.getDestinationCoordinate() == target)
@@ -30,11 +36,11 @@ public final class StaticExchangeEvaluator {
                         .thenComparingInt(Move::getCurrentCoordinate)).toList();
         for (Move move : candidates) {
             checkpoint.run();
-            var transition = board.currentPlayer().makeMove(move);
+            var transition = validate.apply(move);
             if (!transition.getMoveStatus().isDone()) continue;
             // The side may decline further exchanges. Every recapture removes a piece,
             // so the sequence is bounded by material on the board.
-            return Math.max(0, gain(move) - reply(transition.getToBoard(), target, checkpoint));
+            return Math.max(0, gain(move) - reply(transition.getToBoard(), target, checkpoint, validate));
         }
         return 0;
     }
