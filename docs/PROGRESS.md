@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: step 13 implemented/verified; continuing authorized steps 14–16 with separate commits/pushes.
+Current focus: steps 13–14 implemented/verified; next is authorized step 15 (clock-aware time management).
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -25,7 +25,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 11 | Countermove ordering | Implemented / verified: 929 checks, legal rebinding and on/off score/node comparisons |
 | 12 | Pawn-structure caching | Implemented / verified: 938 checks, collision/isolation parity and measured cost |
 | 13 | Principal Variation Search | Implemented / verified: 940 checks |
-| 14 | Aspiration windows | Pending |
+| 14 | Aspiration windows | Implemented / verified: 944 checks |
 | 15 | Clock-aware time management | Pending |
 | 16 | UCI interface | Pending |
 | 17 | Controlled version-versus-version matches | Deferred by user |
@@ -37,6 +37,10 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Step 14 — aspiration windows: from depth 3, begin within +/-25 points of the previous completed score, controlled by SearchPolicyConfig. On failure, widen only the failed endpoint exponentially; mate-sized swings expand that endpoint directly to the full bound. First/mate-prior iterations retain full root windows. PVS stays enabled inside the retry. Bound results are not published as completed iterations; node/time exhaustion preserves the previous depth. SearchResult exposes fail-low/high counters. Reference: https://chessprogramming.org/Aspiration_Windows.
+
+Clean offline headless verify passed 941 Surefire + 3 packaged checks (944 total); no failures/errors/skips. Four new tests cover endpoint independence, termination on opposite mate swings, actual low/high retries for both colours with full-window score/PV legality parity, partial iterations and node exhaustion after a real failed bound. Existing PVS comparisons explicitly disable aspiration to isolate the mechanism. All prior oracles/budget/cache/lifecycle/packaging checks pass. target/aspiration-comparison.txt records node tradeoffs: narrow guesses can increase work in unstable shallow positions; no universal speed or strength claim. No evaluation weights or user SearchConfig edits changed. Continue authorized step 15 after this commit/push.
 
 Step 13 — Principal Variation Search: later legal moves use a one-point scout window around alpha (White) or beta (Black); the first legal move keeps the full window. An improving scout strictly inside the original bounds is re-searched with that full window. Cutoff bounds remain bounds, quiescence is unchanged, and incomplete iterations do not replace completed results. SearchResult now reports scout/re-search counts, retaining its former constructor for callers. Reference: https://chessprogramming.org/Principal_Variation_Search.
 

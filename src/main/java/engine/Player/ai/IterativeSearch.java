@@ -17,7 +17,7 @@ import static engine.Player.ai.SearchResult.StopReason.*;
 public final class IterativeSearch {
     private final LongSupplier clock;
     private final int cacheCapacity, pawnCacheCapacity;
-    private final boolean historyEnabled, exchangeEnabled, counterEnabled, pvsEnabled;
+    private final boolean historyEnabled, exchangeEnabled, counterEnabled, pvsEnabled, aspirationEnabled;
     public IterativeSearch() { this(System::nanoTime, 16_384); }
     public IterativeSearch(boolean cacheEnabled) { this(System::nanoTime, cacheEnabled ? 16_384 : 0); }
     IterativeSearch(LongSupplier clock) { this(clock, 16_384); }
@@ -35,6 +35,9 @@ public final class IterativeSearch {
         this(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled, pawnCacheCapacity, true);
     }
     IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled, int pawnCacheCapacity, boolean pvsEnabled) {
+        this(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled, pawnCacheCapacity, pvsEnabled, true);
+    }
+    IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled, int pawnCacheCapacity, boolean pvsEnabled, boolean aspirationEnabled) {
         if (cacheCapacity < 0) throw new IllegalArgumentException("Negative cache capacity");
         if (pawnCacheCapacity < 0) throw new IllegalArgumentException("Negative pawn-cache capacity");
         this.clock = clock;
@@ -44,6 +47,7 @@ public final class IterativeSearch {
         this.counterEnabled = counterEnabled;
         this.pawnCacheCapacity = pawnCacheCapacity;
         this.pvsEnabled = pvsEnabled;
+        this.aspirationEnabled = aspirationEnabled;
     }
 
     public SearchResult search(Board board, SearchLimits limits) {
@@ -85,7 +89,7 @@ public final class IterativeSearch {
     private final class Run {
         final SearchLimits limits;
         final long started = clock.getAsLong();
-        long nodes, pvsProbes, pvsResearches;
+        long nodes, pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh;
         final QuietMoveOrdering quietMoves = new QuietMoveOrdering(historyEnabled, counterEnabled);
         long cacheHits, cacheCutoffs;
         final TranspositionTable table = cacheCapacity == 0 ? null : new TranspositionTable(cacheCapacity);
@@ -177,7 +181,7 @@ public final class IterativeSearch {
             SearchResult.StopReason reason = DEPTH_LIMIT;
             for (int depth = 1; depth <= limits.maxDepth(); depth++) {
                 try {
-                    Value value = full(board, depth, -2_000_000, 2_000_000, 0, pv);
+                    Value value = iteration(board, depth, score, pv);
                     // Do not publish an iteration that completed after its deadline.
                     cancelled();
                     if (clock.getAsLong() - started >= TimeUnit.MILLISECONDS.toNanos(limits.maxMillis())) {
@@ -196,7 +200,22 @@ public final class IterativeSearch {
         SearchResult finish(Move move, Integer score, int depth, List<Move> pv, SearchResult.StopReason reason) {
             return new SearchResult(move, score, depth, nodes,
                     TimeUnit.NANOSECONDS.toMillis(clock.getAsLong() - started), pv, reason,
-                    cacheHits, cacheCutoffs, table == null ? 0 : table.size(), pvsProbes, pvsResearches);
+                    cacheHits, cacheCutoffs, table == null ? 0 : table.size(), pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh);
+        }
+
+        Value iteration(Board board, int depth, Integer previousScore, List<Move> pv) {
+            if (!aspirationEnabled || previousScore == null || depth < engine.config.SearchPolicyConfig.ASPIRATION_MIN_DEPTH
+                    || Math.abs(previousScore) >= engine.config.EvaluationConfig.MATE_SCORE) {
+                return full(board, depth, -AspirationWindow.INFINITY, AspirationWindow.INFINITY, 0, pv);
+            }
+            AspirationWindow window = new AspirationWindow(previousScore, engine.config.SearchPolicyConfig.ASPIRATION_HALF_WINDOW);
+            while (true) {
+                Value value = full(board, depth, window.alpha(), window.beta(), 0, pv);
+                if (window.failedLow(value.score())) aspirationFailLow++;
+                else if (window.failedHigh(value.score())) aspirationFailHigh++;
+                if (!window.widen(value.score())) return value;
+                check();
+            }
         }
 
         int terminal(Board board, GameResult result, int ply) {

@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TestPrincipalVariationSearch {
     private static IterativeSearch engine(int capacity, boolean pvs) {
-        return new IterativeSearch(() -> 0L, capacity, true, true, true, 4096, pvs);
+        return new IterativeSearch(() -> 0L, capacity, true, true, true, 4096, pvs, false);
     }
 
     @Test void matchesFullWindowScoresForBothColoursWithAndWithoutThePositionCache() throws Exception {
