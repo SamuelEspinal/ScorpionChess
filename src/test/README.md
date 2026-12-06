@@ -25,6 +25,13 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 | TestDrawRules | Current-position 50-move/3-fold claims versus automatic 75-move/5-fold draws; mate precedence, conservative insufficient material, repetition identity, undo/reset |
 | TestPgnCodec | Legal SAN/disambiguation, castling/check/mate/en passant, all promotions, custom Black-to-move roots, numbering, escaped/preserved tags, results, malformed data, safe file replacement, transactional session/controller imports, and deterministic generated-game round trips |
 | TestLegalMoveHighlights | Pins, check evasions, unsafe king moves, both castles/colours, attacked castle paths, legal/pinned en passant, deduplicated promotion destinations, selection/turn/result guards and read-only draw availability |
+| TestEvaluationBaseline | Seven fixed score baselines, reproducible per-term report, raw material separation, component totals and terminal overrides. Writes `target/evaluation-baseline.txt`; these are characterization checks, not strength benchmarks |
+| TestKingSafety | Fixed piece-pressure weights, king exclusion, blocker handling, knight jumps, pawn diagonals, edge/colour symmetry, geometric pinned attacks and capped promoted-piece stress pressure |
+| TestKingPosition | Material phase endpoints/weights, opening shelter and endgame activity, gradual blending, all-square colour reflection at three phases, promotion clamping and displayed/evaluated component agreement |
+| engine.Player.ai.TestIterativeSearch | Active gameplay search: completed-iteration preservation, node fallback, fake-clock timeout, interruption, poisoned captures for both colours, mate/PV legality, terminal roots, limit validation and four independent unpruned tactical-oracle comparisons |
+| engine.Player.ai.TestTranspositionTable | Bounded/colliding buckets, mate normalization, exact/lower/upper bound gates, depth/history guards, first-move/castling flags, snapshot/underpromotion rebinding, cache-on/off equality, draw/repetition contexts and a reproducible node-count comparison |
+| engine.Player.ai.TestQuietMoveOrdering | Killer slot replacement/deduplication, side/snapshot handling, bounded depth-weighted history, capture/promotion exclusion, sorting hierarchy, search resets and five history-on/off score/node/PV comparisons |
+| engine.Player.ai.TestStaticExchangeEvaluator | Legal least-attacker exchange estimates, recapture choice/decline, blockers/x-rays, pins, king recapture safety, en passant, promotions, cancellation/read-only behavior and SEE-on/off ordering/search comparisons |
 | gui.TestPreferencesMenu | Real Swing menu clicks on EDT: three colour choices, cancellation, immediate highlight redraw, flip callbacks and explained disabled features |
 | gui.TestGameSetupForm | Settings load/restore, typed-depth acceptance, discarded edits including invalid text, and rejection of fractional/malformed/out-of-range depth |
 | gui.TestPieceImages | All 12 bundled piece types at normal/captured sizes, cache reuse across redraws and piece positions, resource closure on success/failure and preserved aspect ratio |
@@ -32,7 +39,9 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 
 `testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
 
-Latest full verification passes 391 Surefire checks plus two packaged-application integration checks (393 total), zero failures/errors/skips. The UI increment adds 39 headless checks. Full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+Latest clean verification passes 469 Surefire checks plus two packaged-application integration checks (471 total), zero failures/errors/skips. SEE adds 20 checks. Full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+
+Gameplay uses `IterativeSearch`; `TestSearchRegression` continues to cover the older fixed-depth alpha-beta reference. The new active-search oracle includes tactical leaf extensions and uses no alpha-beta pruning. Deadline tests use an injected monotonic clock rather than sleeps.
 
 Perft fixtures and expected counts come from [Chess Programming Wiki](https://chessprogramming.org/Perft_Results). These test move generation and legality; they do not establish evaluation strength.
 

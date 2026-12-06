@@ -1,128 +1,80 @@
 package engine.Player.ai;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.List;
-
-import com.google.common.collect.ImmutableList;
-
 import engine.Player.Player;
-import engine.board.BoardUtils;
-import engine.board.Move;
+import engine.board.Board;
 import engine.pieces.Piece;
 
 public final class KingSafetyAnalyzer {
-
     private static final KingSafetyAnalyzer INSTANCE = new KingSafetyAnalyzer();
-    private static final List<List<Boolean>> COLUMNS = initColumns();
+    // Conservative initial weights; match testing is still required.
+    private static final int PRESSURE_MULTIPLIER = 2;
+    private static final int MAX_KING_DANGER = 75;
 
-    private KingSafetyAnalyzer() {
-    }
+    private KingSafetyAnalyzer() {}
 
-    public static KingSafetyAnalyzer get() {
-        return INSTANCE;
-    }
+    public static KingSafetyAnalyzer get() { return INSTANCE; }
 
-    private static List<List<Boolean>> initColumns() {
-        final List<List<Boolean>> columns = new ArrayList<>();
-        columns.add(BoardUtils.INSTANCE.FIRST_COLUMN);
-        columns.add(BoardUtils.INSTANCE.SECOND_COLUMN);
-        columns.add(BoardUtils.INSTANCE.THIRD_COLUMN);
-        columns.add(BoardUtils.INSTANCE.FOURTH_COLUMN);
-        columns.add(BoardUtils.INSTANCE.FIFTH_COLUMN);
-        columns.add(BoardUtils.INSTANCE.SIXTH_COLUMN);
-        columns.add(BoardUtils.INSTANCE.SEVENTH_COLUMN);
-        columns.add(BoardUtils.INSTANCE.EIGHTH_COLUMN);
-        return ImmutableList.copyOf(columns);
-    }
-
-    public KingDistance calculateKingTropism(final Player player) {
-        final int playerKingSquare = player.getPlayerKing().getPiecePosition();
-        final Collection<Move> enemyMoves = player.getOpponent().getLegalMoves();
-        Piece closestPiece = null;
-        int closestDistance = Integer.MAX_VALUE;
-        for(final Move move : enemyMoves) {
-            final int currentDistance = calculateChebyshevDistance(playerKingSquare, move.getDestinationCoordinate());
-            if(currentDistance < closestDistance) {
-                closestDistance = currentDistance;
-                closestPiece = move.getMovedPiece();
+    public int kingSafetyScore(final Player player) {
+        final Board board = player.getCurrentBoard();
+        final int kingSquare = player.getPlayerKing().getPiecePosition();
+        final int kingRow = kingSquare / 8;
+        final int kingColumn = kingSquare % 8;
+        int pressure = 0;
+        for (final Piece enemy : player.getOpponent().getActivePieces()) {
+            final int weight = attackWeight(enemy);
+            if (weight == 0) continue;
+            for (int row = Math.max(0, kingRow - 1); row <= Math.min(7, kingRow + 1); row++) {
+                for (int column = Math.max(0, kingColumn - 1); column <= Math.min(7, kingColumn + 1); column++) {
+                    if (attacksSquare(board, enemy, row, column)) pressure += weight;
+                }
             }
         }
-        return new KingDistance(closestPiece, closestDistance);
+        return -Math.min(MAX_KING_DANGER, pressure * PRESSURE_MULTIPLIER);
     }
 
-    private static int calculateChebyshevDistance(final int kingTileId,
-                                           final int enemyAttackTileId) {
-        final int rankDistance = Math.abs(getRank(enemyAttackTileId) - getRank(kingTileId));
-        final int fileDistance = Math.abs(getFile(enemyAttackTileId) - getFile(kingTileId));
-        return Math.max(rankDistance, fileDistance);
+    private static int attackWeight(final Piece piece) {
+        return switch (piece.getPieceType()) {
+            case PAWN -> 1;
+            case KNIGHT, BISHOP -> 2;
+            case ROOK -> 3;
+            case QUEEN -> 4;
+            case KING -> 0;
+        };
     }
 
-    private static int getFile(final int coordinate) {
-        if(BoardUtils.INSTANCE.FIRST_COLUMN.get(coordinate)) {
-            return 1;
-        } else if(BoardUtils.INSTANCE.SECOND_COLUMN.get(coordinate)) {
-            return 2;
-        } else if(BoardUtils.INSTANCE.THIRD_COLUMN.get(coordinate)) {
-            return 3;
-        } else if(BoardUtils.INSTANCE.FOURTH_COLUMN.get(coordinate)) {
-            return 4;
-        } else if(BoardUtils.INSTANCE.FIFTH_COLUMN.get(coordinate)) {
-            return 5;
-        } else if(BoardUtils.INSTANCE.SIXTH_COLUMN.get(coordinate)) {
-            return 6;
-        } else if(BoardUtils.INSTANCE.SEVENTH_COLUMN.get(coordinate)) {
-            return 7;
-        } else if(BoardUtils.INSTANCE.EIGHTH_COLUMN.get(coordinate)) {
-            return 8;
-        }
-        throw new RuntimeException("should not reach here!");
+    private static boolean attacksSquare(final Board board, final Piece piece,
+                                         final int targetRow, final int targetColumn) {
+        final int sourceRow = piece.getPiecePosition() / 8;
+        final int sourceColumn = piece.getPiecePosition() % 8;
+        final int rowDifference = targetRow - sourceRow;
+        final int columnDifference = targetColumn - sourceColumn;
+        if (rowDifference == 0 && columnDifference == 0) return false;
+        return switch (piece.getPieceType()) {
+            case PAWN -> rowDifference == piece.getPieceAlliance().getDirection()
+                    && Math.abs(columnDifference) == 1;
+            case KNIGHT -> Math.abs(rowDifference) * Math.abs(columnDifference) == 2;
+            case BISHOP -> Math.abs(rowDifference) == Math.abs(columnDifference)
+                    && clearPath(board, sourceRow, sourceColumn, targetRow, targetColumn);
+            case ROOK -> (rowDifference == 0 || columnDifference == 0)
+                    && clearPath(board, sourceRow, sourceColumn, targetRow, targetColumn);
+            case QUEEN -> (rowDifference == 0 || columnDifference == 0
+                    || Math.abs(rowDifference) == Math.abs(columnDifference))
+                    && clearPath(board, sourceRow, sourceColumn, targetRow, targetColumn);
+            case KING -> false;
+        };
     }
 
-    private static int getRank(final int coordinate) {
-        if(BoardUtils.INSTANCE.FIRST_ROW.get(coordinate)) {
-            return 1;
-        } else if(BoardUtils.INSTANCE.SECOND_ROW.get(coordinate)) {
-            return 2;
-        } else if(BoardUtils.INSTANCE.THIRD_ROW.get(coordinate)) {
-            return 3;
-        } else if(BoardUtils.INSTANCE.FOURTH_ROW.get(coordinate)) {
-            return 4;
-        } else if(BoardUtils.INSTANCE.FIFTH_ROW.get(coordinate)) {
-            return 5;
-        } else if(BoardUtils.INSTANCE.SIXTH_ROW.get(coordinate)) {
-            return 6;
-        } else if(BoardUtils.INSTANCE.SEVENTH_ROW.get(coordinate)) {
-            return 7;
-        } else if(BoardUtils.INSTANCE.EIGHTH_ROW.get(coordinate)) {
-            return 8;
+    private static boolean clearPath(final Board board, final int sourceRow, final int sourceColumn,
+                                      final int targetRow, final int targetColumn) {
+        final int rowStep = Integer.signum(targetRow - sourceRow);
+        final int columnStep = Integer.signum(targetColumn - sourceColumn);
+        int row = sourceRow + rowStep;
+        int column = sourceColumn + columnStep;
+        while (row != targetRow || column != targetColumn) {
+            if (board.getPiece(row * 8 + column) != null) return false;
+            row += rowStep;
+            column += columnStep;
         }
-        throw new RuntimeException("should not reach here!");
+        return true;
     }
-
-    static class KingDistance {
-
-        final Piece enemyPiece;
-        final int distance;
-
-        KingDistance(final Piece enemyDistance,
-                     final int distance) {
-            this.enemyPiece = enemyDistance;
-            this.distance = distance;
-        }
-
-        public Piece getEnemyPiece() {
-            return enemyPiece;
-        }
-
-        public int getDistance() {
-            return distance;
-        }
-
-        public int tropismScore() {
-            return (enemyPiece.getPieceValue()/10) * distance;
-        }
-
-    }
-
 }

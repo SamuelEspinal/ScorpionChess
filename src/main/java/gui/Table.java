@@ -11,7 +11,9 @@ import application.GameController;
 import java.util.function.Consumer;
 import engine.Player.MoveTransition;
 import engine.Player.Player;
-import engine.Player.ai.AlphaBetaWithMoveOrdering;
+import engine.Player.ai.IterativeSearch;
+import engine.Player.ai.SearchLimits;
+import engine.Player.ai.SearchResult;
 import engine.Player.ai.StandardBoardEvaluator;
 import engine.board.*;
 import engine.pieces.Piece;
@@ -359,19 +361,24 @@ public class Table {
         controller.undo();
     }
 
-    private GameController.SearchJob startSearch(Board board, int depth,
-                                                  Consumer<Move> success, Consumer<Throwable> failure) {
-        SwingWorker<Move, Void> worker = new SwingWorker<>() {
+    private GameController.SearchJob startSearch(Board board, int depth, Consumer<Move> success, Consumer<Throwable> failure) {
+        SwingWorker<SearchResult, Void> worker = new SwingWorker<>() {
             @Override
-            protected Move doInBackground() {
-                return new AlphaBetaWithMoveOrdering(depth, 4).execute(board);
+            protected SearchResult doInBackground() {
+                return new IterativeSearch().search(board, new SearchLimits(depth, 100_000, 3_000));
             }
 
             @Override
             protected void done() {
                 if (isCancelled()) return;
                 try {
-                    success.accept(get());
+                    SearchResult result = get();
+                    success.accept(result.move());
+                    debugPanel.update("AI completed depth: " + result.completedDepth()
+                            + " | nodes: " + result.nodes() + " | time: " + result.elapsedMillis() + " ms"
+                            + " | stop: " + result.stopReason()
+                            + " | cache hits/cutoffs: " + result.cacheHits() + "/" + result.cacheCutoffs()
+                            + (result.score() == null ? " | legal fallback" : " | White score: " + result.score()));
                 } catch (java.util.concurrent.CancellationException ignored) {
                     // A cancelled job has no result to deliver.
                 } catch (InterruptedException error) {

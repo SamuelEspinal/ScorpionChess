@@ -21,7 +21,7 @@ import java.util.function.Consumer;
 public final class GameController {
     public record Settings(boolean whiteComputer, boolean blackComputer, int searchDepth) {
         public Settings {
-            if (searchDepth < 1) throw new IllegalArgumentException("Search depth must be at least 1");
+            if (searchDepth < 1 || searchDepth > 64) throw new IllegalArgumentException("Search depth must be 1–64");
         }
 
         public boolean isComputer(Alliance side) {

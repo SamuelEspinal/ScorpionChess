@@ -23,7 +23,7 @@ class GameSetup extends JDialog {
                 choice = form.read();
                 setVisible(false);
             } catch (ParseException | IllegalArgumentException error) {
-                JOptionPane.showMessageDialog(this, "Enter a whole search depth of at least 1.",
+                JOptionPane.showMessageDialog(this, "Enter a whole maximum search depth from 1 to 64.",
                         "Invalid Search Depth", JOptionPane.ERROR_MESSAGE);
             }
         });
@@ -49,13 +49,13 @@ class GameSetup extends JDialog {
         private final JRadioButton whiteComputer = new JRadioButton("Computer");
         private final JRadioButton blackHuman = new JRadioButton("Human");
         private final JRadioButton blackComputer = new JRadioButton("Computer");
-        private final JSpinner depth = new JSpinner(new SpinnerNumberModel(4, 1, Integer.MAX_VALUE, 1));
+        private final JSpinner depth = new JSpinner(new SpinnerNumberModel(4, 1, 64, 1));
 
         SettingsForm() {
             super(new GridLayout(0, 1));
             addSide("White", whiteHuman, whiteComputer, "white");
             addSide("Black", blackHuman, blackComputer, "black");
-            add(new JLabel("Search Depth"));
+            add(new JLabel("Maximum Search Depth (up to 3 seconds per move)"));
             depth.setName("search-depth");
             depth.setEditor(new JSpinner.NumberEditor(depth, "0"));
             ((JSpinner.DefaultEditor) depth.getEditor()).getTextField()
@@ -88,11 +88,11 @@ class GameSetup extends JDialog {
             String text = ((JSpinner.DefaultEditor) depth.getEditor()).getTextField().getText().strip();
             try {
                 int value = Integer.parseInt(text);
-                if (!text.matches("[0-9]+") || value < 1) throw new NumberFormatException();
+                if (!text.matches("[0-9]+") || value < 1 || value > 64) throw new NumberFormatException();
                 depth.setValue(value);
                 return new GameController.Settings(whiteComputer.isSelected(), blackComputer.isSelected(), value);
             } catch (NumberFormatException error) {
-                throw new ParseException("Search depth must be a positive whole number", 0);
+                throw new ParseException("Search depth must be a whole number from 1 to 64", 0);
             }
         }
     }

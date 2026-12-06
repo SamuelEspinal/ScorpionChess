@@ -1,7 +1,6 @@
 package engine.Player.ai;
 
 import engine.Player.Player;
-import engine.Player.ai.KingSafetyAnalyzer.KingDistance;
 import engine.board.Board;
 import engine.board.GameResult;
 import engine.pieces.Piece;
@@ -10,9 +9,6 @@ import static engine.pieces.Piece.PieceType.BISHOP;
 import engine.board.Move;
 
 import com.google.common.annotations.VisibleForTesting;
-
-//import java.util.*;
-
 
 public final class StandardBoardEvaluator
         implements BoardEvaluator {
@@ -55,24 +51,51 @@ public final class StandardBoardEvaluator
         return score(board.whitePlayer(), depth) - score(board.blackPlayer(), depth);
     }
 
-    public String evaluationDetails(final Board board, final int depth) {
-        return
-               ("White Mobility : " + mobility(board.whitePlayer()) + "\n") +
-                "White kingThreats : " + kingThreats(board.whitePlayer()) + "\n" +
-                "White attacks : " + attacks(board.whitePlayer()) + "\n" +
-                "White castle : " + castle(board.whitePlayer()) + "\n" +
-                "White pieceEval : " + pieceEvaluations(board.whitePlayer()) + "\n" +
-                "White pawnStructure : " + pawnStructure(board.whitePlayer()) + "\n" +
-                "---------------------\n" +
-                "Black Mobility : " + mobility(board.blackPlayer()) + "\n" +
-                "Black kingThreats : " + kingThreats(board.blackPlayer()) + "\n" +
-                "Black attacks : " + attacks(board.blackPlayer()) + "\n" +
-                "Black castle : " + castle(board.blackPlayer()) + "\n" +
-                "Black pieceEval : " + pieceEvaluations(board.blackPlayer()) + "\n" +
-                "Black pawnStructure : " + pawnStructure(board.blackPlayer()) + "\n\n" +
-                "Final Score = " + evaluate(board, depth);
+    /** Engine units, from White's perspective. Raw terms remain visible even for terminal boards. */
+    public record SideScore(int material, int positioning, int bishopPair, int mobility, int check,
+                            int attacks, int castling, int pawns, int kingSafety) {
+        public int total() {
+            return material + positioning + bishopPair + mobility + check + attacks + castling + pawns + kingSafety;
+        }
     }
 
+    public record Breakdown(SideScore white, SideScore black, GameResult result, int score) {
+        public int heuristicScore() { return white.total() - black.total(); }
+    }
+
+    public Breakdown breakdown(Board board, int depth) {
+        return new Breakdown(sideScore(board.whitePlayer()), sideScore(board.blackPlayer()), GameResult.forBoard(board), evaluate(board, depth));
+    }
+
+    private static SideScore sideScore(Player player) {
+        int material = 0, positioning = 0, bishops = 0;
+        for (Piece piece : player.getActivePieces()) {
+            material += piece.getPieceValue();
+            positioning += positioning(player, piece);
+            if (piece.getPieceType() == BISHOP) bishops++;
+        }
+        return new SideScore(material, positioning, bishops == 2 ? TWO_BISHOPS_BONUS : 0,
+                mobility(player), kingThreats(player), attacks(player), castle(player),
+                pawnStructure(player), kingSafety(player));
+    }
+
+    public String evaluationDetails(final Board board, final int depth) {
+        Breakdown details = breakdown(board, depth);
+        return "Scores use engine units; positive favors White.\n"
+                + "Material phase: " + KingPositionEvaluator.phase(board) + "/24 (0 = endgame)\n"
+                + formatSide("White", details.white()) + "\n" + formatSide("Black", details.black())
+                + "\nRaw White - Black = " + details.heuristicScore()
+                + "\nResult = " + details.result().reason()
+                + "\nFinal Score = " + details.score();
+    }
+
+    private static String formatSide(String name, SideScore side) {
+        return name + "\nMaterial: " + side.material() + "\nPositioning: " + side.positioning()
+                + "\nBishop pair: " + side.bishopPair() + "\nMobility (candidate moves): " + side.mobility()
+                + "\nCheck: " + side.check() + "\nAttacks (candidate captures): " + side.attacks()
+                + "\nCastling: " + side.castling() + "\nPawn structure: " + side.pawns()
+                + "\nKing safety (king-zone pressure): " + side.kingSafety() + "\nTotal: " + side.total() + "\n";
+    }
     @VisibleForTesting
     private static int score(final Player player,
                              final int depth) {
@@ -142,12 +165,16 @@ public final class StandardBoardEvaluator
         int pieceValuationScore = 0;
         int numBishops = 0;
         for (final Piece piece : player.getActivePieces()) {
-            pieceValuationScore += piece.getPieceValue() + piece.locationBonus();
+            pieceValuationScore += piece.getPieceValue() + positioning(player, piece);
             if(piece.getPieceType() == BISHOP) {
                 numBishops++;
             }
         }
         return pieceValuationScore + (numBishops == 2 ? TWO_BISHOPS_BONUS : 0);
+    }
+
+    private static int positioning(Player player, Piece piece) {
+        return piece.getPieceType() == Piece.PieceType.KING ? KingPositionEvaluator.bonus(player.getCurrentBoard(), piece) : piece.locationBonus();
     }
 
     private static int mobility(final Player player) {
@@ -181,15 +208,7 @@ public final class StandardBoardEvaluator
     }
 
     private static int kingSafety(final Player player) {
-        final KingDistance kingDistance = KingSafetyAnalyzer.get().calculateKingTropism(player);
-
-        final Piece enemyPiece = kingDistance.getEnemyPiece();
-
-        if (enemyPiece == null) {
-            return 0;
-        }
-
-        return (enemyPiece.getPieceValue() / 100) * kingDistance.getDistance();
+        return KingSafetyAnalyzer.get().kingSafetyScore(player);
     }
 
 /*  private static int rookStructure(final Player player, final Board board) {

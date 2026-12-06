@@ -51,7 +51,7 @@ class TestGameSetupForm {
         SwingUtilities.invokeAndWait(() -> {
             GameSetup.SettingsForm form = new GameSetup.SettingsForm();
             JSpinner depth = (JSpinner) named(form, "search-depth");
-            for (String invalid : new String[]{"0", "-1", "nonsense", "2147483648", "1.5", "2oops"}) {
+            for (String invalid : new String[]{"0", "-1", "65", "nonsense", "2147483648", "1.5", "2oops"}) {
                 ((JSpinner.DefaultEditor) depth.getEditor()).getTextField().setText(invalid);
                 assertThrows(ParseException.class, form::read, invalid);
             }

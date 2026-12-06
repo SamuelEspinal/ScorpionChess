@@ -40,6 +40,16 @@ java -Djava.awt.headless=true -jar target/ScorpionChess-1.0-SNAPSHOT.jar --smoke
 
 The diagnostic exits with an error if engine initialization or an image fails. Normal startup schedules the Swing UI on the event dispatch thread.
 
+## AI play
+
+AI play uses iterative deepening with legal captures/promotions and check evasions at tactical leaves. Setup Game chooses a maximum depth from 1 to 64; desktop search also has a 100000-node and roughly three-second budget per move. Budget exhaustion returns the last completed iteration, or a legal fallback if none finishes. These cooperative limits can have operation overhead. The debug panel shows completed depth, nodes, elapsed time, stop reason and score. Depth is not an Elo rating.
+
+Search uses a bounded per-search cache of 16384 entries. Cached move lines are rebound to the current board. Scores are reused only at matching remaining depth after a pawn move/capture resets the reversible history window; otherwise entries assist ordering only. Debug output includes cache hits and cutoffs.
+
+Quiet move ordering uses two killer hints per ply and bounded history rewards per side/from/to. Both reset for each move search. Preferred moves and non-losing tactical moves stay ahead of the quiet heuristics; these hints change search order rather than evaluation.
+
+Static exchange evaluation estimates material gain after legal recaptures on a move's destination. Non-losing tactics are searched before quiet hints, and losing exchanges after them; a preferred PV/cache move retains first priority. SEE is used only for ordering and never discards a move. It is a least-attacker approximation; full tactical search still handles checks, threats and sacrifices.
+
 ## Saved games
 
 The File menu supports loading/pasting/exporting six-field FEN and loading/saving one PGN mainline. Failed imports preserve the current game. Saves replace UTF-8 files after complete serialization; overwrite confirmation is handled by the desktop UI.

@@ -1,0 +1,12 @@
+package engine.Player.ai;
+
+import engine.board.Move;
+import java.util.List;
+
+/** Null score and empty PV mean no iteration completed; move is a legal fallback. */
+public record SearchResult(Move move, Integer score, int completedDepth, long nodes,
+                           long elapsedMillis, List<Move> principalVariation, StopReason stopReason,
+                           long cacheHits, long cacheCutoffs, int cacheEntries) {
+    public enum StopReason { DEPTH_LIMIT, NODE_LIMIT, TIME_LIMIT, QUIESCENCE_LIMIT, TERMINAL }
+    public SearchResult { principalVariation = List.copyOf(principalVariation); }
+}
