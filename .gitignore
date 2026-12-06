@@ -3,3 +3,6 @@
 /target
 /VERSIONS
 /dependency-reduced-pom.xml
+/runs/
+__pycache__/
+*.pyc

@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: authorized steps 13–16 implemented/verified, each committed and pushed separately. Step 17 match testing remains deferred until requested.
+Current focus: user authorized five pre-live priorities: recording/lifecycle, UCI book, controlled matches, profiling and guarded null-move/LMR. Resume step 17; keep live account conversion/launch deferred until this work is finished.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -37,6 +37,8 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Pre-live priority 1 — recording/lifecycle implemented. Added versioned tools/ai scripts for secret-free bridge preparation, launch provenance (JAR SHA256/bridge revision), PGN summaries and offline installed-bridge verification. Prepared a separate rated-ready scorpion.yml outside this repository; config.yml is untouched and nothing was connected to Lichess. PGNs will be saved per game; rated standard 5+3 automatic matchmaking is prepared with one game at a time, no pondering/external analysis/greetings. Two Python regressions pass. Real bridge tests passed two process restarts with history replay/clocks/stop/readiness and four completed both-colour mate fixtures recorded to runs/lifecycle/games.pgn. These are narrow lifecycle fixtures, not general match strength evidence. HTTP reconnects/token authentication/live games remain unverified until launch. Baseline packaged engine saved to ignored runs/baseline/pre-live.jar before modifications. Next: UCI opening book, then controlled matches/profile/pruning with their gates.
 
 Lichess setup — local bridge connected (December 6): configured the separate D:/Coding Folder/lichess-bot/config.yml to launch the packaged Java 17 engine with --uci, reading LICHESS_BOT_TOKEN from the environment. No secret is stored in project files. Initial challenge policy: casual standard games, concurrency 1, minimum 300 seconds base/3 seconds increment, pondering disabled because the engine does not implement it. Removed unsupported sample UCI options; automatic greetings are empty. External books, online analysis and tablebases remain disabled. The bridge configuration stays outside this repository.
 
