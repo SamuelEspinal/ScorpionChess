@@ -2,11 +2,21 @@
 
 Last updated: December 6, 2026.
 
-Current focus: open/semi-open rook files and purposeful seventh-rank activity implemented and verified on feat/ai-improvements. Each completed step must be committed/pushed before reporting back.
+Current focus: phase-aware passed-pawn scoring implemented and verified on feat/ai-improvements. Each completed step must be committed/pushed before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
 ## Resume here
+
+Latest passed-pawn increment (December 6): user authorized implementation. Added PassedPawnAnalyzer as a separate evaluation term and EvaluationConfig.PassedPawns as the single tuning source. A pawn qualifies when no enemy pawn is strictly ahead on its own or either adjacent file. Pawns behind or level do not prevent passed status; file edges do not wrap. Only the frontmost friendly pawn on a file receives the bonus, avoiding doubled-pawn promotion-potential stacking. Existing isolated/doubled penalties and pawn square tables remain unchanged.
+
+Configured bonuses at relative ranks 2 through 7: middlegame 5/10/15/25/40/60, endgame 10/20/35/60/100/160. Relative rank is White's board rank or 9 minus Black's board rank. Blend with existing total non-pawn phase 0..24; promoted material clamps to the opening endpoint. Any piece occupying the immediately next square retains BLOCKED_PERCENT = 25 percent of the blended bonus, with integer truncation. Distant blockades, attack control, king opposition and pawn races remain search/future evaluation concerns; this is structural potential, not guaranteed promotion. Illegal pawn ranks 1/8 receive no bonus. A passedPawns field and diagnostic line expose the exact score included in evaluation.
+
+Fifteen new checks cover initial/no-pawn positions, all advancement ranks/both colours, enemy pawns ahead/behind/level and distant files, board edges, frontmost doubled/tripled pawns, independent neighbouring passers, either-colour blockers, king blockades/promotion squares, distant non-pawn blockers, middlegame/intermediate/endgame/promoted phase, read-only/either-turn scoring, diagnostic agreement and terminal overrides. An exhaustive geometry check covers all 2256 distinct pawn-square pairs across ranks 2..7 and their colour-reflected counterparts (4512 comparisons). Existing independent tactical-search oracles and cache/order/budget/castling tests pass.
+
+Clean headless wrapper verify passes 562 Surefire checks plus two packaged-JAR checks (564 total), zero failures/errors/skips; playable JAR rebuilt. Log target/passed-pawns-verification.log, component report target/evaluation-baseline.txt. The original seven total-score baselines are unchanged. Added two sixth-rank pawn-ending baselines at +250/-250, with exactly +100/-100 from the passed-pawn term (prior heuristic +150/-150). All nine totals: 0, 0, +972, -972, 552, +250, -250, 1000000, 0. Subtracting the new differential reproduces the immediately preceding evaluator. No measured strength or Elo gain is claimed.
+
+README, test coverage and local architecture updated. Supporting AI documents remain excluded except progress. This entry accompanies the passed-pawn commit/push on feat/ai-improvements under the standing completion workflow. Prior rook-activity checkpoint 7172b0a is committed/pushed. Native top-level windows and hosted CI were not exercised. Further pawn-race/king-distance/attack-control evaluation, connected-rook bonuses, calibrated difficulty and Lichess integration remain future work.
 
 Latest rook-activity increment (December 6): user authorized implementation and explicitly added seventh-rank activity to the scope. Replaced the unused RookStructureAnalyzer (which counted all pieces to classify files and awarded unvalidated connected-rook points) with a focused static score(Player). All new weights live in EvaluationConfig.Rooks: OPEN_FILE_BONUS 20, SEMI_OPEN_FILE_BONUS 10, SEVENTH_RANK_BONUS 15. The standalone connected-rook bonus is not enabled.
 

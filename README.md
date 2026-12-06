@@ -81,7 +81,7 @@ Search reuses the game result already computed for an immutable position when ev
 
 ## Evaluation tuning
 
-All active object-engine evaluation weights and positional tables live in [EvaluationConfig.java](src/main/java/engine/config/EvaluationConfig.java). Future evaluation terms must define their weights there too. Groups document material, general bonuses, mobility, pawn structure, rook activity, king pressure, pawn shield, phase and terminal scoring; private square tables retain their existing colour-specific values. Pawn shelter is reported separately in Evaluate Board and fades with the opponent's remaining material. Search limits and ordering policies are separate from evaluation weights.
+All active object-engine evaluation weights and positional tables live in [EvaluationConfig.java](src/main/java/engine/config/EvaluationConfig.java). Future evaluation terms must define their weights there too. Groups document material, general bonuses, mobility, pawn structure, passed pawns, rook activity, king pressure, pawn shield, phase and terminal scoring; private square tables retain their existing colour-specific values. Pawn shelter is reported separately in Evaluate Board and fades with the opponent's remaining material. Search limits and ordering policies are separate from evaluation weights.
 
 Edit the config, rebuild with the Maven wrapper, then restart the application. Values are fixed during a search; there is no live reload. Material changes also affect SEE/capture ordering. Terminal scales are correctness constraints. After intentional tuning, review the fixed score/table baselines and run verification; update expected values only when the new behavior is understood.
 
@@ -90,6 +90,8 @@ Mobility scores king-safe knight/bishop/rook/queen destinations at 4/4/2/1 point
 King safety uses current placement, pawn shelter and enemy pressure. Castling itself grants no fixed evaluation bonus; the engine retains castling state and exact undo behavior.
 
 Rook activity awards +20 on open files or +10 on semi-open files (no friendly pawns). White's seventh rank / Black's second rank adds +15 when the enemy king is on its back rank or an enemy pawn on that rank is reachable along an unobstructed horizontal line. Each rook is scored once per feature; weights live in `EvaluationConfig.Rooks`.
+
+Passed pawns receive advancement bonuses that grow toward promotion and increase in endgames. Enemy pawns ahead on the same or adjacent files prevent the bonus; only the frontmost friendly pawn per file scores. Any immediate blocker reduces the bonus to 25 percent. Rank tables and the blocker percentage live in `EvaluationConfig.PassedPawns`, and Evaluate Board displays the term separately.
 
 ## Saved games
 

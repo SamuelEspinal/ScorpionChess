@@ -14,12 +14,14 @@ class TestEvaluationBaseline {
                 {"white-extra-queen", "6k1/8/8/8/3Q4/8/8/6K1 w - - 0 1"},
                 {"black-extra-queen", "6k1/8/8/3q4/8/8/8/6K1 w - - 0 1"},
                 {"rook-ending", "7k/8/8/8/8/8/8/KR6 w - - 0 1"},
+                {"white-passed-pawn", "7k/8/3P4/8/8/8/8/7K w - - 0 1"},
+                {"black-passed-pawn", "7k/8/8/8/8/3p4/8/7K b - - 0 1"},
                 {"black-mated", "k7/1Q6/2K5/8/8/8/8/8 b - - 0 1"},
                 {"stalemate", "k7/2Q5/2K5/8/8/8/8/8 b - - 0 1"}
         };
-        // The rook ending gains one open-file bonus; other fixtures have closed files or no rooks.
-        int[] expectedScores = {0, 0, 972, -972, 552, 1_000_000, 0};
-        int[] beforeRooks = {0, 0, 972, -972, 532};
+        // Original seven totals are unchanged; new sixth-rank passers add +/-100 in pawn endings.
+        int[] expectedScores = {0, 0, 972, -972, 552, 250, -250, 1_000_000, 0};
+        int[] beforePassers = {0, 0, 972, -972, 552, 150, -150};
         StringBuilder report = new StringBuilder("Evaluation baseline at depth 0; positive favors White.\n\n");
         var evaluator = StandardBoardEvaluator.get();
         int fixtureIndex = 0;
@@ -29,8 +31,8 @@ class TestEvaluationBaseline {
             assertEquals(expectedScores[fixtureIndex++], details.score(), fixture[0] + " baseline changed");
             if (!details.result().isTerminal()) {
                 assertEquals(details.heuristicScore(), details.score(), fixture[0]);
-                assertEquals(beforeRooks[fixtureIndex - 1], details.score() - details.white().rookActivity()
-                        + details.black().rookActivity(),
+                assertEquals(beforePassers[fixtureIndex - 1], details.score() - details.white().passedPawns()
+                        + details.black().passedPawns(),
                         "Existing evaluation terms must remain unchanged");
             }
             assertEquals(details, evaluator.breakdown(board, 0), "Repeated reports must be deterministic");

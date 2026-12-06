@@ -1,0 +1,45 @@
+package engine.Player.ai;
+
+import engine.Player.Player;
+import engine.pieces.Piece;
+import static engine.config.EvaluationConfig.PassedPawns.*;
+import static engine.config.EvaluationConfig.Phase.FULL;
+
+/** Structural promotion potential; search still resolves blockades, captures and pawn races. */
+public final class PassedPawnAnalyzer {
+    private PassedPawnAnalyzer() {}
+
+    public static int score(Player player) {
+        int score = 0, phase = KingPositionEvaluator.phase(player.getCurrentBoard());
+        boolean white = player.getAlliance().isWhite();
+        for (Piece pawn : player.getActivePieces()) {
+            if (pawn.getPieceType() != Piece.PieceType.PAWN) continue;
+            int square = pawn.getPiecePosition(), row = square / 8, file = square % 8;
+            if (row == 0 || row == 7 || !isFrontmost(player, row, file, white) || !isPassed(player, row, file, white)) continue;
+            int rank = white ? 8 - row : row + 1;
+            int bonus = (middlegame(rank) * phase + endgame(rank) * (FULL - phase)) / FULL;
+            int next = square + 8 * player.getAlliance().getDirection();
+            if (player.getCurrentBoard().getPiece(next) != null) bonus = bonus * BLOCKED_PERCENT / 100;
+            score += bonus;
+        }
+        return score;
+    }
+
+    private static boolean isFrontmost(Player player, int row, int file, boolean white) {
+        for (Piece pawn : player.getActivePieces()) {
+            if (pawn.getPieceType() != Piece.PieceType.PAWN || pawn.getPiecePosition() % 8 != file) continue;
+            int otherRow = pawn.getPiecePosition() / 8;
+            if (white ? otherRow < row : otherRow > row) return false;
+        }
+        return true;
+    }
+
+    private static boolean isPassed(Player player, int row, int file, boolean white) {
+        for (Piece pawn : player.getOpponent().getActivePieces()) {
+            if (pawn.getPieceType() != Piece.PieceType.PAWN || Math.abs(pawn.getPiecePosition() % 8 - file) > 1) continue;
+            int enemyRow = pawn.getPiecePosition() / 8;
+            if (white ? enemyRow < row : enemyRow > row) return false;
+        }
+        return true;
+    }
+}

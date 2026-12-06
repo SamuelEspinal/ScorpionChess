@@ -37,6 +37,19 @@ public final class EvaluationConfig {
         public static final int ISOLATED_PAWN_PENALTY = -10, DOUBLED_PAWN_PENALTY = -10;
     }
 
+    // PASSED PAWNS: no enemy pawn ahead on the same/adjacent files; score only the frontmost friendly pawn per file.
+    // Relative rank: White uses its board rank; Black uses 9 - board rank. Blend with Phase.FULL, additional to material/PST.
+    public static final class PassedPawns {
+        private PassedPawns() {}
+        // Index = relative rank 0..8; ranks 1/8 are invalid pawn locations and receive zero.
+        private static final int[] MIDDLEGAME = {0, 0, 5, 10, 15, 25, 40, 60, 0};
+        private static final int[] ENDGAME = {0, 0, 10, 20, 35, 60, 100, 160, 0};
+        public static final int BLOCKED_PERCENT = 25; // Retain this percentage if any piece occupies the next square.
+
+        public static int middlegame(int relativeRank) { return MIDDLEGAME[relativeRank]; }
+        public static int endgame(int relativeRank) { return ENDGAME[relativeRank]; }
+    }
+
     // ROOK ACTIVITY: per rook; open and semi-open are exclusive, seventh rank is additive.
     public static final class Rooks {
         private Rooks() {}
