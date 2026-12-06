@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: steps 13–15 implemented/verified; next is authorized step 16 (UCI adapter).
+Current focus: authorized steps 13–16 implemented/verified, each committed and pushed separately. Step 17 match testing remains deferred until requested.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -27,7 +27,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 13 | Principal Variation Search | Implemented / verified: 940 checks |
 | 14 | Aspiration windows | Implemented / verified: 944 checks |
 | 15 | Clock-aware time management | Implemented / verified: 948 checks |
-| 16 | UCI interface | Pending |
+| 16 | UCI interface | Implemented / verified: 962 checks, including interactive packaged UCI lifecycle |
 | 17 | Controlled version-versus-version matches | Deferred by user |
 | 18 | Guarded null-move pruning | Measurement-gated |
 | 19 | Conservative late-move reductions | Measurement-gated |
@@ -37,6 +37,12 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Step 16 — headless UCI adapter: launch the packaged JAR with --uci. UciEngine owns the command reader and one search worker; immutable jobs bind results to their originating position. SearchControl supports graceful stop, completed-iteration info and legal root restrictions. Replacement positions/new games/searches and quit revoke old output. Position/FEN/move parsing is transactional; coordinate moves preserve explicit underpromotion, castling and en passant. The adapter never applies its own best move. Readiness remains responsive during search; infinite searches wait for stop before publishing bestmove. EOF/quit close the worker. Remaining-clock/increment inputs use step 15's allocator; movetime takes precedence. Desktop opening-book/Swing behavior stays unchanged; UCI searches directly and match hosts may supply books.
+
+Offline headless Maven verify passed 958 Surefire + 4 packaged checks (962 total), zero failures/errors/skips; target/step16-verify.log. Thirteen new unit checks exercise stop/fallback, root restrictions, command validation, stale jobs, score perspective, terminal output, worker failures and infinite-search readiness. A real packaged subprocess outside the repository verifies handshake, readiness while thinking, stop/legal bestmove, restricted root moves and knight underpromotion. Deterministic executor/latch tests cover ownership without timing sleeps. Native Swing windows, hosted CI and external match-host interoperability remain unverified. No Elo claim or Lichess deployment is made. UCI provides the interface for those later consumers; match testing still needs an opponent, controlled conditions and enough games. Specification: https://backscattering.de/chess/uci/ ; future bridge: https://github.com/lichess-bot-devs/lichess-bot . Pondering, Chess960 and MultiPV are not advertised.
+
+All authorized steps 13–16 are complete. Updated architecture and roadmap locally; only progress is committed among the supporting AI documents. The user's SearchConfig edits remain excluded. Step 17 remains deferred; steps 18–21 retain their measurement gates.
 
 Step 15 — clock-aware budgets: SearchLimits now carries softMillis <= maxMillis, retaining the old three-argument fixed-time constructor. TimeManagement allocates remaining time/moves-to-go (default estimate 30), plus 75 percent of increment, with an overhead reserve up to 50 ms/10 percent. Hard budget is at most 3x soft and never beyond current usable time. Arithmetic saturates safely; exhausted clocks still permit the minimum 1 ms legal-fallback attempt. Policies live in SearchPolicyConfig. Soft expiry is checked only after publication of a completed iteration; hard expiry interrupts node/retry work and preserves the last complete result. New stop reason SOFT_TIME_LIMIT is explicit. These remain cooperative limits, not a wall-time guarantee. Reference: https://chessprogramming.org/Time_Management.
 

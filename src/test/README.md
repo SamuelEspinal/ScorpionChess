@@ -54,11 +54,13 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 | gui.TestPreferencesMenu | Real Swing menu clicks on EDT: three colour choices, cancellation, immediate highlight redraw, flip callbacks, live book toggling and explained disabled features |
 | gui.TestGameSetupForm | Settings load/restore, typed-depth acceptance, discarded edits including invalid text, and rejection of fractional/malformed/out-of-range depth |
 | gui.TestPieceImages | All 12 bundled piece types at normal/captured sizes, cache reuse across redraws and piece positions, resource closure on success/failure and preserved aspect ratio |
-| PackagedApplicationIT (Failsafe, `verify`) | Executable manifest, Java 17 bytecode, absence of test libraries, a separate JVM launched outside the source tree that verifies engine startup and all 13 bundled images, legal bundled-book lookup, and rejection of JARs with missing artwork or repertoire |
+| engine.Player.ai.TestSearchControl | Graceful stop after completed publication, legal root-restricted fallback/search and invalid restriction rejection |
+| protocol.TestUciEngine | Handshake/readiness, transactional moves/FEN/promotion/castling/EP, clock selection, stale-result ownership, replacement/EOF/quit, restricted moves, score perspective, infinite-stop gating and worker-error fallback |
+| PackagedApplicationIT (Failsafe, `verify`) | Executable manifest, Java 17 bytecode, absence of test libraries, a separate JVM launched outside the source tree that verifies engine startup and all 13 bundled images, legal bundled-book lookup, rejection of JARs with missing artwork or repertoire, and an interactive headless UCI subprocess exercising handshake/readiness/stop/legal/restricted/promotion moves |
 
 `testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
 
-Latest clean verification passes 945 Surefire checks plus three packaged-application integration checks (948 total), zero failures/errors/skips. Roadmap steps 7–12 add passer king-distance/path terms, opponent-material pressure scaling, legal positive-SEE capture threats, countermove ordering and pawn-fact caching. Fixed baselines intentionally changed to +/-961 for extra queens and +/-242 for single passers. All 24 position-pack objectives pass; comparisons record score/node/PV changes without claiming Elo. See [PROGRESS.md](../../docs/PROGRESS.md) for per-step evidence and limits. Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+Latest verification passes 958 Surefire checks plus four packaged-application integration checks (962 total), zero failures/errors/skips. Roadmap steps 13–16 add PVS, aspiration retries, clock allocation and a headless UCI adapter. Fixed baselines remain +/-961 for extra queens and +/-242 for single passers. All 24 position-pack objectives pass; comparisons record score/node/PV changes without claiming Elo. See [PROGRESS.md](../../docs/PROGRESS.md) for per-step evidence and limits. Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
 
 ## Tactical and endgame position pack
 
@@ -156,3 +158,9 @@ TestPrincipalVariationSearch compares both-colour fixed-horizon scores against f
 TestAspirationWindows covers failed endpoint widening, mate swings, full-window parity for both colours, real retry counters and budget exhaustion before publication. Report: target/aspiration-comparison.txt. Step 14 verification: 944 total checks.
 
 TestTimeManagement checks allocation from remaining time/increment/moves-to-go, low/huge values and invalid inputs; injected monotonic clocks verify soft iteration-boundary stops and hard-deadline fallback without sleeps. Step 15 verification: 948 total checks.
+
+## UCI lifecycle verification
+
+TestSearchControl separates graceful stop (return last complete result/legal fallback) from interrupt cancellation (throw, preserving desktop behavior). Protocol tests inject a manual executor/searcher to deterministically finish obsolete work after newgame/position/replacement/quit and to prove invalid commands preserve the active position/search. A latch-based worker test verifies infinite completion waits for stop while isready responds. No routine manual testing or sleeps are required.
+
+PackagedApplicationIT now has four checks. Its UCI test launches `java -Djava.awt.headless=true -jar ... --uci` outside the source tree, conducts an interactive handshake, answers readiness during infinite search, stops with a legal root move, restricts searchmoves, verifies knight underpromotion text and exits on quit. Reader timeouts kill the subprocess before closing pipes to avoid hanging failure cleanup. Only protocol-prefixed output is accepted; this is not a Lichess deployment or a match-strength test. Reference: [UCI specification](https://backscattering.de/chess/uci/).

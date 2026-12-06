@@ -138,3 +138,17 @@ Search uses Principal Variation Search: later alternatives get narrow probes and
 Deeper iterations use aspiration windows around the last completed score, widening failed bounds before publishing a result. `SearchPolicyConfig` stores the initial width and starting depth; node costs can improve or regress depending on score stability.
 
 Clock-aware callers can use `TimeManagement.allocate` for soft/hard budgets from remaining time and increment; policy constants live in `SearchPolicyConfig`. The desktop still uses its fixed per-move limits. Chess FEN move counters are unrelated to these thinking-time clocks.
+
+## Headless UCI mode
+
+Launch the packaged engine for a chess GUI, bot bridge or match tool with Java 17+:
+
+```sh
+java -Djava.awt.headless=true -jar target/ScorpionChess-1.0-SNAPSHOT.jar --uci
+```
+
+The normal launch still opens Swing. UCI mode uses stdin/stdout and supports `uci`, `isready`, `ucinewgame`, `position startpos` or six-field `position fen` with legal coordinate moves, `go`, `stop` and `quit`. Search limits include depth (up to 64), nodes, movetime, wtime/btime, winc/binc, movestogo, mate-depth limits, infinite and searchmoves. Promotions require q/r/b/n suffixes; terminal positions return `bestmove 0000`. Info scores are relative to the side to move. The reader remains responsive during search; stop returns the last completed result or an unscored legal fallback. Infinite search waits for stop before bestmove. Send stop and read bestmove before quit when a final move is needed; EOF/quit cancels pending output.
+
+Position lines are transactional. A replacement position/new game/search revokes old output ownership; search does not automatically commit its result to the protocol position. Clock inputs use `TimeManagement`; explicit movetime takes precedence, while infinite ignores clock expiry. Desktop SearchConfig limits and its opening book are unchanged. UCI currently searches directly, with books supplied by the host GUI/bridge; no OwnBook option is advertised. Pondering, Chess960, MultiPV and configurable hash/thread options are not advertised in this initial adapter.
+
+UCI enables external match testing and is supported by the [lichess-bot bridge](https://github.com/lichess-bot-devs/lichess-bot). It neither measures Elo by itself nor deploys a Lichess bot. Match calibration, bot-account credentials and bridge setup remain separate work.

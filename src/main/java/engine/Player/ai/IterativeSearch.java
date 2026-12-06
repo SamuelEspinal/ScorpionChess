@@ -54,12 +54,16 @@ public final class IterativeSearch {
         return search(board, limits, true);
     }
 
+    public SearchResult search(Board board, SearchLimits limits, SearchControl control) {
+        return new Run(limits, null, true, true, java.util.Objects.requireNonNull(control)).execute(board);
+    }
+
     SearchResult search(Board board, SearchLimits limits, boolean reuseResult) {
         return search(board, limits, reuseResult, true);
     }
 
     SearchResult search(Board board, SearchLimits limits, boolean reuseResult, boolean reuseTransitions) {
-        return new Run(limits, null, reuseResult, reuseTransitions).execute(board);
+        return new Run(limits, null, reuseResult, reuseTransitions, new SearchControl()).execute(board);
     }
 
     public record ProfiledSearch(SearchResult result, Map<SearchProfiler.Metric, SearchProfiler.Sample> costs) {
@@ -76,7 +80,7 @@ public final class IterativeSearch {
 
     ProfiledSearch profile(Board board, SearchLimits limits, boolean reuseResult, boolean reuseTransitions) {
         SearchProfiler profiler = new SearchProfiler();
-        SearchResult result = new Run(limits, profiler, reuseResult, reuseTransitions).execute(board);
+        SearchResult result = new Run(limits, profiler, reuseResult, reuseTransitions, new SearchControl()).execute(board);
         return new ProfiledSearch(result, profiler.snapshot());
     }
 
@@ -96,11 +100,13 @@ public final class IterativeSearch {
         final PawnStructureCache pawnCache = pawnCacheCapacity == 0 ? null : new PawnStructureCache(pawnCacheCapacity);
         final SearchProfiler profiler;
         final boolean reuseResult, reuseTransitions;
-        Run(SearchLimits limits, SearchProfiler profiler, boolean reuseResult, boolean reuseTransitions) {
+        final SearchControl control;
+        Run(SearchLimits limits, SearchProfiler profiler, boolean reuseResult, boolean reuseTransitions, SearchControl control) {
             this.limits = limits;
             this.profiler = profiler;
             this.reuseResult = reuseResult;
             this.reuseTransitions = reuseTransitions;
+            this.control = control;
         }
 
         GameResult adjudicate(Board board) {
@@ -154,6 +160,7 @@ public final class IterativeSearch {
 
         void check() {
             cancelled();
+            if (control.isStopped()) throw new BudgetStop(STOP_REQUEST);
             if (nodes >= limits.maxNodes()) throw new BudgetStop(NODE_LIMIT);
             if (clock.getAsLong() - started >= TimeUnit.MILLISECONDS.toNanos(limits.maxMillis())) {
                 throw new BudgetStop(TIME_LIMIT);
@@ -168,6 +175,7 @@ public final class IterativeSearch {
             // Establish a legal fallback even when a tiny budget cannot finish depth one.
             for (Move move : board.currentPlayer().getLegalMoves()) {
                 cancelled();
+                if (!control.allows(move)) continue;
                 if (validate(move).getMoveStatus().isDone()) { best = move; break; }
             }
             GameResult result = adjudicate(board);
@@ -175,6 +183,7 @@ public final class IterativeSearch {
                 cancelled();
                 return finish(Move.MoveFactory.getNullMove(), terminal(board, result, 0), 0, List.of(), TERMINAL);
             }
+            if (best == Move.MoveFactory.getNullMove()) throw new IllegalArgumentException("No legal allowed root moves");
             Integer score = null;
             int completed = 0;
             List<Move> pv = List.of();
@@ -192,6 +201,7 @@ public final class IterativeSearch {
                     score = value.score();
                     pv = value.line();
                     completed = depth;
+                    if (control.hasListener()) control.publish(finish(best, score, completed, pv, DEPTH_LIMIT));
                     if (depth < limits.maxDepth() && elapsed >= TimeUnit.MILLISECONDS.toNanos(limits.softMillis())) {
                         reason = SOFT_TIME_LIMIT;
                         break;
@@ -261,6 +271,7 @@ public final class IterativeSearch {
             NodeTransitions transitions = new NodeTransitions(board, this::validate, reuseTransitions && exchangeEnabled);
             for (Move move : orderedFull(board, preferred, ply, transitions)) {
                 check();
+                if (ply == 0 && !control.allows(move)) continue;
                 var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
                 List<Move> hint = move.equals(preferred) ? previousPv : List.of();
