@@ -11,7 +11,9 @@ import application.GameController;
 import java.util.function.Consumer;
 import engine.Player.MoveTransition;
 import engine.Player.Player;
-import engine.Player.ai.IterativeSearch;
+import engine.Player.ai.ComputerPlayer;
+import engine.Player.ai.OpeningBook;
+import engine.config.OpeningBookConfig;
 import engine.Player.ai.SearchLimits;
 import engine.Player.ai.SearchResult;
 import engine.Player.ai.StandardBoardEvaluator;
@@ -47,6 +49,8 @@ public class Table {
     private BoardDirection boardDirection;
     private final BoardPreferences preferences = new BoardPreferences();
     private final GameController controller;
+    private final ComputerPlayer computer = new ComputerPlayer();
+    private boolean useBookMoves = OpeningBookConfig.ENABLED;
 
 
     private static final Dimension OUTER_FRAME_DIMENSION = new DimensionUIResource(800, 800);
@@ -334,7 +338,13 @@ public class Table {
                 () -> {
                     boardDirection = boardDirection.opposite();
                     boardPanel.drawBoard(getGameBoard());
-                });
+                }, useBookMoves, this::setBookMoves);
+    }
+
+    private void setBookMoves(boolean enabled) {
+        controller.suspend();
+        useBookMoves = enabled;
+        controller.start();
     }
 
     private void showDetails(String title, String text) {
@@ -362,24 +372,32 @@ public class Table {
     }
 
     private GameController.SearchJob startSearch(Board board, int depth, Consumer<Move> success, Consumer<Throwable> failure) {
-        SwingWorker<SearchResult, Void> worker = new SwingWorker<>() {
+        GameSession.Snapshot origin = session.snapshot();
+        OpeningBook.Options options = OpeningBook.Options.configured(useBookMoves);
+        SwingWorker<ComputerPlayer.Decision, Void> worker = new SwingWorker<>() {
             @Override
-            protected SearchResult doInBackground() {
-                return new IterativeSearch().search(board, new SearchLimits(depth,
-                        engine.config.SearchConfig.MAX_NODES_PER_MOVE, engine.config.SearchConfig.MAX_MILLIS_PER_MOVE));
+            protected ComputerPlayer.Decision doInBackground() {
+                return computer.play(board, new SearchLimits(depth,
+                        engine.config.SearchConfig.MAX_NODES_PER_MOVE, engine.config.SearchConfig.MAX_MILLIS_PER_MOVE), options);
             }
 
             @Override
             protected void done() {
-                if (isCancelled()) return;
+                if (isCancelled() || !session.isCurrent(origin)) return;
                 try {
-                    SearchResult result = get();
-                    success.accept(result.move());
+                    ComputerPlayer.Decision decision = get();
+                    success.accept(decision.move());
+                    if (decision.fromBook()) {
+                        debugPanel.update("AI opening book: " + decision.opening() + " | move: " + decision.move());
+                        return;
+                    }
+                    SearchResult result = decision.search();
                     debugPanel.update("AI completed depth: " + result.completedDepth()
                             + " | nodes: " + result.nodes() + " | time: " + result.elapsedMillis() + " ms"
                             + " | stop: " + result.stopReason()
                             + " | cache hits/cutoffs: " + result.cacheHits() + "/" + result.cacheCutoffs()
-                            + (result.score() == null ? " | legal fallback" : " | White score: " + result.score()));
+                            + (result.score() == null ? " | legal fallback" : " | White score: " + result.score())
+                            + (decision.bookUnavailable() ? " | opening book unavailable" : ""));
                 } catch (java.util.concurrent.CancellationException ignored) {
                     // A cancelled job has no result to deliver.
                 } catch (InterruptedException error) {

@@ -1,13 +1,12 @@
-ScorpionChess classical repertoire: research and data preparation
+ScorpionChess classical repertoire: active gameplay opening book
 ==============================================================
 
 Status
 ------
-104 selected source paths across 36 families. Every complete source PGN is
-validated by TestOpeningRepertoireData. The resource and OpeningBookConfig
-are ready for a future book consumer. Gameplay still uses IterativeSearch;
-the book lookup service, move preferences and menu integration are pending.
-Legality/identity tests do not establish move quality or playing strength.
+104 selected source paths across 36 families. ComputerPlayer queries OpeningBook
+before IterativeSearch. Preferences -> Use Book Moves toggles this behavior.
+Every complete source PGN and eligible stored edge is validated in automated
+checks. Legality/identity tests do not establish move quality or playing strength.
 
 Sources and selection
 ---------------------
@@ -53,10 +52,11 @@ classical-repertoire.tsv is UTF-8, with comments beginning # and this schema:
 Identifiers are unique. ECO references the source a.tsv..e.tsv file at the
 pinned revision. Names are preserved from the upstream data, including its
 spelling. max_plies must be positive, no larger than the complete PGN's move
-count, and no larger than OpeningBookConfig.maxPlies(profile).
+count. Runtime eligibility uses the minimum of row, profile and global caps;
+lowering a profile ceiling does not invalidate a longer source row.
 Change the data/caps, run verification, rebuild and restart to update the JAR.
 
-How the future book should respond
+How the book responds
 ---------------------------------
 Follow the exact position, not a script selected by the first move alone.
 Examples of branch points covered by the selected sequences:
@@ -67,24 +67,40 @@ Examples of branch points covered by the selected sequences:
   1.d4 d5 2.c4: Queen's Gambit Declined/Accepted, Slav and Semi-Slav.
   1.d4 Nf6 2.c4 e6: 3.Nc3 Bb4 -> Nimzo-Indian; 3.Nf3 b6 -> Queen's Indian.
   1.c4 / 1.Nf3: English/Reti structures and transpositions.
-The data includes moves for both colours; it does not choose an active White
-or Black repertoire by itself. A conservative launch profile should prefer
-classical e4/d4 development and mainstream replies, with sharp gambits optional.
+The data includes moves for both colours. OpeningBookConfig supplies explicit
+position-level preferences: initial e4/d4/c4/Nf3 weights are 60/30/5/5; replies
+to e4 favour e5/c5/e6/c6, and replies to d4 favour d5/Nf6/f5. These are initial
+design choices, not measured win rates. At an explicitly weighted position,
+unlisted moves are excluded. Elsewhere each distinct stored move has weight 10.
+Duplicate source edges never increase a move's weight.
 
-Before enabling gameplay
-------------------------
-Compile legal coordinate/promotion edges keyed by position, including turn,
-castling rights and effective en passant; exclude halfmove/fullmove counters.
-Deduplicate identical edges. Do not turn the number of named source lines into
-move-quality weights: one family has more names than another. Define explicit
-position-level move preferences and optional seeded variety separately.
-Rebind/validate every selected move against the live snapshot and preserve the
-controller's stale-result protection. On deviation, absent/invalid entries or
-cap exhaustion, use normal search; do not force a planned move sequence.
-Review active lines/preferences for suitability before claiming an improved
-playing repertoire. Add position-key, transposition, book on/off, fallback,
-controller lifecycle, UI and packaged-resource integration checks. Enable the
-existing Use Book Moves menu only after those pieces work.
+Gameplay configuration and lifecycle
+------------------------------------
+OpeningBookConfig centralizes ENABLED, WEIGHTED_VARIETY, INCLUDE_SHARP_LINES,
+MAX_BOOK_PLIES, DEFAULT_MOVE_WEIGHT, RANDOM_SEED, OPTIONAL_FAMILIES,
+MOVE_WEIGHTS and the four profile ceilings. RANDOM_SEED=0 gives fresh variety;
+a nonzero seed repeats a session's selection sequence when queries match.
+WEIGHTED_VARIETY=false chooses a highest-weight move deterministically.
+INCLUDE_SHARP_LINES=false excludes forcing-profile lines plus King's Gambit
+and Benko paths. A shared move may remain eligible through another allowed path.
+The inventory below includes optional paths; not every stored edge is active.
+
+The immutable index uses placement, turn, castling rights and effective legal
+en passant, excluding clocks. Caps still compare against the actual game ply
+from the fullmove number. Stored descriptors include promotion type and are
+rebound/legality-checked against the current Board; no source Boards are retained.
+The background worker loads/caches the book lazily. A cancelled/failed load never
+publishes partial data. Missing/corrupt data, absent/legal-filtered entries and
+cap exhaustion hand over to normal search. Cancellation remains cancellation.
+
+Table captures options on the EDT and returns book/search decisions through the
+same controller snapshot/validation boundary. Toggle, undo, reset and imports
+invalidate pending work. Book hits display a book label/move, without a fabricated
+score or search statistics. The packaged --smoke-test explicitly requires a legal
+book lookup; ordinary gameplay handles missing book data by falling back.
+Tests cover keys, transpositions, promotions, caps, seeded choice, fallback,
+controller lifecycle, menu toggling and packaged resources. Native windows and
+playing strength have not been measured by these headless checks.
 
 Family inventory
 ----------------

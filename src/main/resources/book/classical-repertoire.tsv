@@ -1,9 +1,9 @@
-# ScorpionChess source-backed opening repertoire, version 1 (research/data preparation).
+# ScorpionChess source-backed opening repertoire, version 1 (position-indexed gameplay book).
 # Source: https://github.com/lichess-org/chess-openings/tree/48a8c0e733facfdc9a3723fe882e51ec28014074
 # Source data: CC0-1.0. Names/PGN are opening facts, not certified best-play recommendations or win-rate evidence.
-# Compiled on 2026-12-06; 104 selected paths in 36 families. Gameplay book lookup is not wired yet.
+# Compiled on 2026-12-06; 104 selected paths in 36 families. Gameplay lookup is enabled; sharp/optional paths are configurable.
 # One ply is one side's move. max_plies is an upper bound from the initial position, not search depth.
-# Full source PGN is retained for provenance; only its first max_plies moves are eligible for future book use.
+# Full source PGN is retained for provenance; eligibility is bounded by row max_plies plus profile/global ceilings.
 # Defaults: quiet <=16 plies, mainline <=24, forcing <=32, sideline <=12; shorter lines hand off earlier.
 # id/family/eco/name/profile/max_plies/pgn/source_file are tab-separated. Edit UTF-8; no tabs inside fields.
 # Rebuild/restart after resource changes. Each row must replay legally; run the repertoire-data tests.

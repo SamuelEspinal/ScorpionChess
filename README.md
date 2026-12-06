@@ -45,7 +45,7 @@ Linux/macOS:
 sh ./mvnw --batch-mode -DargLine=-Djava.awt.headless=true clean verify
 ```
 
-`verify` runs the chess/session/controller/file regressions, builds the executable JAR, then launches that JAR in a separate JVM from a temporary working directory. The packaged check verifies the entry point, Java 17 class format, engine initialization, and all 13 bundled images. It does not open or test the Swing window.
+`verify` runs the chess/session/controller/file regressions, builds the executable JAR, then launches that JAR in a separate JVM from a temporary working directory. The packaged check verifies the entry point, Java 17 class format, engine initialization, all 13 bundled images, and a legal opening-book lookup. Missing artwork/book resources are rejected by the smoke diagnostic. It does not open or test the Swing window.
 
 The build enforces JDK 17+ and Maven 3.9 or newer in the 3.x series, compiles against Java 17 APIs using `--release 17`, and uses UTF-8. Build plugins are pinned; archive timestamps use the checked-in `project.build.outputTimestamp`. Change that timestamp deliberately when preparing a release. Application dependency upgrades remain separate from this build configuration.
 
@@ -65,7 +65,7 @@ The JAR includes its runtime dependencies and artwork; it can run outside the re
 java -Djava.awt.headless=true -jar target/ScorpionChess-1.0-SNAPSHOT.jar --smoke-test
 ```
 
-The diagnostic exits with an error if engine initialization or an image fails. Normal startup schedules the Swing UI on the event dispatch thread.
+The diagnostic exits with an error if engine initialization, an image or the opening repertoire fails. Normal startup schedules the Swing UI on the event dispatch thread.
 
 ## AI play
 
@@ -95,13 +95,15 @@ Passed pawns receive advancement bonuses that grow toward promotion and increase
 
 The bishop-pair bonus applies once when friendly bishops occupy both square colours. Promoted bishops count; two same-colour bishops do not qualify. The weight remains `EvaluationConfig.General.BISHOP_PAIR_BONUS = 25`.
 
-## Opening repertoire data (prepared; gameplay integration pending)
+## Opening book
 
-[The editable repertoire](src/main/resources/book/classical-repertoire.tsv) contains 104 named source paths across 36 families, rooted in `1.e4`, `1.d4`, `1.c4` and `1.Nf3`. It uses selected CC0 [Lichess opening-name data](https://github.com/lichess-org/chess-openings) pinned to revision `48a8c0e733facfdc9a3723fe882e51ec28014074`. Opening names/lines do not certify best moves or playing strength.
+AI gameplay now checks the current position against [104 opening paths across 36 families](src/main/resources/book/classical-repertoire.tsv), including replies to `1.e4`, `1.d4`, `1.c4` and `1.Nf3`. Turn, castling rights and legal en passant distinguish positions; transpositions can reach the same continuation. Every selected move is rebound and validated against the live board. Deviations, exhausted depth caps or unavailable/invalid data fall back to normal search.
 
-[OpeningBookConfig.java](src/main/java/engine/config/OpeningBookConfig.java) defines profile ceilings: quiet 16 plies (8 full moves), mainline 24 (12), forcing 32 (16), sideline 12 (6). Each row has a smaller/equal `max_plies`, and short source paths stop earlier; current eligible paths span 5–28 plies. The full source PGN remains in the file for provenance. See [data format, family inventory and research notes](src/main/resources/book/README.txt).
+Preferences -> Use Book Moves toggles book play. The debug panel identifies book moves separately from searched scores. [OpeningBookConfig.java](src/main/java/engine/config/OpeningBookConfig.java) centralizes enablement, global/profile depth ceilings, explicit position-level move weights, seeded variety and optional sharp lines. Defaults favour classical e4/d4 development and mainstream replies; forcing-profile lines, King's Gambit and Benko paths are excluded unless enabled. Source-line frequency never determines move weight.
 
-Every source sequence is replayed through the production PGN/SAN codec in tests. Position lookup, move preferences, gameplay fallback and book-menu activation remain pending; the application still searches normally. Rebuild/restart after changing bundled repertoire data or its Java config.
+One ply means one side's move. Profile ceilings are quiet 16 plies (8 full moves), mainline 24 (12), forcing 32 (16), sideline 12 (6); each source path can stop earlier. The earliest of the global cap, profile ceiling, row cap or missing continuation ends book play. These caps count from the game's fullmove number, so imported late-game FENs do not restart the book clock. The first book load runs in the background and is cached; later lookups use the immutable position index. Edit resources/config, rebuild and restart to apply changes.
+
+The repertoire uses selected CC0 [Lichess opening-name data](https://github.com/lichess-org/chess-openings) pinned to revision `48a8c0e733facfdc9a3723fe882e51ec28014074`. Names/legal lines do not certify best moves or playing strength; initial preferences are design choices. See [data format, family inventory and research notes](src/main/resources/book/README.txt).
 
 ## Saved games
 
@@ -115,7 +117,7 @@ See [regression coverage](src/test/README.md) and [implementation progress](docs
 
 Legal-move highlights use validated moves, including castling and en passant. Empty destinations show dots and captures show rings. Preferences provides tile/highlight colour choices, immediate highlight toggling and board flipping. Piece images are cached for board and capture-panel redraws.
 
-Only the original piece set is bundled. Additional artwork, opening-book play and exchange analysis are disabled with explanations until implemented. Evaluate Board and Current State display in the app. Setup Game applies edits after OK; Cancel/close preserves the current configuration. Undo and Claim Draw are enabled only when available; draw claims are limited to human turns.
+Only the original piece set is bundled. Additional artwork and exchange analysis are disabled with explanations until implemented. Evaluate Board and Current State display in the app. Setup Game applies edits after OK; Cancel/close preserves the current configuration. Undo and Claim Draw are enabled only when available; draw claims are limited to human turns.
 
 ## Windows releases
 

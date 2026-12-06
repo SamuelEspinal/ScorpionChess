@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: opening repertoire research/data prepared and verified; roadmap item 1 remains in progress until gameplay lookup/configuration/UI/lifecycle integration passes. Bishop pair is completed item 3; benchmark expansion remains pending item 2. Commit/push each finished step before reporting back.
+Current focus: opening-book gameplay integration implemented and verified; roadmap item 1 is complete. Next is benchmark expansion (item 2); bishop pair remains completed item 3. Commit/push each finished step before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -12,7 +12,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 
 | # | Change | Status |
 | --- | --- | --- |
-| 1 | Position-based opening book and curated repertoire | In progress: 104 paths / 36 families validated; gameplay lookup pending |
+| 1 | Position-based opening book and curated repertoire | Implemented / verified: position lookup, configuration, lifecycle/menu and packaged checks |
 | 2 | Expand tactical/endgame benchmark positions | Pending |
 | 3 | Correct bishop-pair detection | Implemented / verified, 591 total checks |
 | 4 | Add pawn-safe mobility | Pending |
@@ -37,6 +37,14 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Opening-book gameplay integration (December 6): implemented OpeningBook's immutable position index and ComputerPlayer's book-first/search-fallback adapter. Identity uses existing PositionKey (placement, turn, castling rights, effective legal en passant); clocks remain outside identity but fullmove/turn determine actual book ply. Descriptors retain promotion type, never source Board references, and every choice is rebound/validated against the current snapshot. Source edges are deduplicated before selection. Transpositions, all promotion types, pawn first-move legality, terminal positions and per-line/profile/global caps have focused checks. Profile ceilings clamp longer source rows rather than invalidating them.
+
+OpeningBookConfig now centralizes enablement, weighted variety, deterministic seed, global/profile caps, optional sharp families and explicit position-level weights. Defaults favour e4/d4 and mainstream replies; forcing-profile lines, King's Gambit and Benko are optional/off. Source entry counts do not imply weights. Preferences -> Use Book Moves is active; toggling suspends/restarts controller work. Table captures options/snapshot on the EDT, runs lookup/search in its worker, and rejects cancelled/stale completions before committing or updating diagnostics. Book hits show a label/move without invented search scores. Missing/corrupt data or no eligible continuation uses unchanged IterativeSearch. A failed/cancelled lazy load never publishes a partial cached book. Search remains independently usable for benchmarks.
+
+Verification: clean offline headless Maven verify passed 832 Surefire checks plus 3 packaged-JAR checks (835 total), zero failures/errors/skips. New TestOpeningBook has 123 checks, TestComputerPlayer 6 and TestBookController 8; Preferences gains a real EDT book-toggle regression. All 104 eligible source paths are replayed against live positions. Controller coverage includes both colours, AI chaining, reset, undo, imports, deviation fallback and toggling while a book result is pending. Smoke-test now requires a legal bundled-book lookup; packaging checks reject missing artwork and a missing repertoire. Log: target/opening-book-integration-verification.log. Existing evaluator/search oracles pass; no Elo or opening-quality improvement is quantified. Native Swing windows and hosted CI were not exercised. Weights/caps remain initial design choices; further repertoire quality tuning is outstanding, separate from completed integration acceptance.
+
+Updated README, resource guide, test coverage, local architecture and roadmap. Roadmap item 1 meets its integration acceptance criteria; item 2 is next, not implemented in this increment. Preserve user's local SearchConfig edits (1,000,000 nodes / 10,000 ms) outside the commit; verification includes them. Supporting AI documents remain local except progress. Commit/push this increment on feat/ai-improvements before reporting completion.
 
 Opening repertoire research/data increment (December 6): user requested research into many classical openings, suitable response branches/depths and a separate editable file. Reviewed Chess Programming Wiki's opening-book guidance; Chess.com guides for Ruy Lopez, Italian, Sicilian, Queen's Gambit, French, Caro-Kann, London and Nimzo-Indian; and Lichess's CC0 opening-name data. Pinned upstream revision 48a8c0e733facfdc9a3723fe882e51ec28014074 and selected 104 PGN paths across 36 families. The upstream data identifies names/positions and does not certify best play; no move-quality weights or win-rate claims were inferred from entry frequency. Exact source sequences/names and source a.tsv..e.tsv file IDs are retained.
 

@@ -85,14 +85,36 @@ class TestPreferencesMenu {
         SwingUtilities.invokeAndWait(() -> {
             PreferencesMenu menu = new PreferencesMenu(new BoardPreferences(), (title, current) -> current,
                     () -> fail("Unexpected redraw"), () -> fail("Unexpected flip"));
-            for (String name : new String[]{"Original Pieces", "Standard Pieces (unavailable)", "Use Book Moves (unavailable)"}) {
+            for (String name : new String[]{"Original Pieces", "Standard Pieces (unavailable)"}) {
                 JMenuItem disabled = item(menu, name);
                 assertFalse(disabled.isEnabled());
                 assertNotNull(disabled.getToolTipText());
                 disabled.doClick(0);
             }
             assertTrue(item(menu, "Original Pieces").isSelected());
-            assertFalse(item(menu, "Use Book Moves (unavailable)").isSelected());
+        });
+    }
+
+    @Test void bookToggleReflectsCapturedSettingAndForwardsChangesOnTheEdt() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AtomicReference<Boolean> selected = new AtomicReference<>();
+            AtomicInteger changes = new AtomicInteger();
+            PreferencesMenu menu = new PreferencesMenu(new BoardPreferences(), (title, current) -> current,
+                    () -> {}, () -> {}, false, enabled -> {
+                        assertTrue(SwingUtilities.isEventDispatchThread());
+                        selected.set(enabled);
+                        changes.incrementAndGet();
+                    });
+            JCheckBoxMenuItem book = (JCheckBoxMenuItem) item(menu, "Use Book Moves");
+            assertTrue(book.isEnabled());
+            assertFalse(book.isSelected());
+            assertNotNull(book.getToolTipText());
+            assertEquals(0, changes.get());
+            book.doClick(0);
+            assertTrue(selected.get());
+            book.doClick(0);
+            assertFalse(selected.get());
+            assertEquals(2, changes.get());
         });
     }
 }

@@ -2,6 +2,7 @@ package application;
 
 import engine.board.Board;
 import engine.board.GameResult;
+import engine.Player.ai.OpeningBook;
 import java.io.IOException;
 import java.io.InputStream;
 import javax.imageio.ImageIO;
@@ -23,6 +24,11 @@ public final class StartupCheck {
             }
         }
         verifyImage("art/misc/green_dot.png");
+        OpeningBook book = OpeningBook.bundled();
+        var choice = book.choose(board, new OpeningBook.Options(true, 32, false, false), new java.util.Random(1));
+        if (choice.isEmpty() || !board.currentPlayer().makeMove(choice.get().move()).getMoveStatus().isDone()) {
+            throw new IllegalStateException("The bundled opening repertoire failed its startup check");
+        }
     }
 
     private static void verifyImage(String resource) throws IOException {

@@ -29,6 +29,7 @@ public class PackagedApplicationIT {
 
         String log = runJar(artifact, 0);
         assertTrue(log.contains("startup check passed: engine and 13 bundled images"), log);
+        assertTrue(log.contains("Opening book startup check passed"), log);
     }
 
     @Test
@@ -40,6 +41,17 @@ public class PackagedApplicationIT {
         }
         String log = runJar(brokenJar, 1);
         assertTrue(log.contains("Missing or unreadable image: art/pieces/simple/WP.gif"), log);
+    }
+
+    @Test
+    void packagedDiagnosticRejectsAMissingOpeningRepertoire() throws Exception {
+        Path brokenJar = workingDirectory.resolve("missing-book.jar");
+        Files.copy(Path.of(System.getProperty("packagedJar")), brokenJar);
+        try (var contents = FileSystems.newFileSystem(brokenJar, Map.of())) {
+            Files.delete(contents.getPath("/book/classical-repertoire.tsv"));
+        }
+        String log = runJar(brokenJar, 1);
+        assertTrue(log.contains("Opening repertoire resource is missing"), log);
     }
 
     private String runJar(Path artifact, int expectedExit) throws Exception {

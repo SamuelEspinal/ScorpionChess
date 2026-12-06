@@ -11,6 +11,11 @@ final class PreferencesMenu extends JMenu {
     interface ColorChooser { Color choose(String title, Color current); }
 
     PreferencesMenu(BoardPreferences preferences, ColorChooser chooser, Runnable redraw, Runnable flip) {
+        this(preferences, chooser, redraw, flip, engine.config.OpeningBookConfig.ENABLED, enabled -> {});
+    }
+
+    PreferencesMenu(BoardPreferences preferences, ColorChooser chooser, Runnable redraw, Runnable flip,
+                    boolean bookEnabled, Consumer<Boolean> bookChanged) {
         super("Preferences");
         JMenu colours = new JMenu("Choose Colors");
         addColour(colours, "Choose Dark Tile Color", preferences::dark, preferences::setDark, chooser, redraw);
@@ -39,9 +44,9 @@ final class PreferencesMenu extends JMenu {
         });
         add(highlights);
 
-        JCheckBoxMenuItem book = new JCheckBoxMenuItem("Use Book Moves (unavailable)", false);
-        book.setEnabled(false);
-        book.setToolTipText("Opening-book play is not available yet.");
+        JCheckBoxMenuItem book = new JCheckBoxMenuItem("Use Book Moves", bookEnabled);
+        book.setToolTipText("Use prepared opening replies; search normally when out of book.");
+        book.addActionListener(event -> bookChanged.accept(book.isSelected()));
         add(book);
     }
 

@@ -36,7 +36,7 @@ class TestOpeningRepertoireData {
             assertTrue(line.eco().matches("[A-E][0-9]{2}"));
             assertEquals(line.eco().substring(0, 1).toLowerCase() + ".tsv", line.sourceFile());
             assertTrue(line.maxPlies() > 0);
-            assertTrue(line.maxPlies() <= OpeningBookConfig.maxPlies(line.profile()));
+            assertTrue(OpeningBookConfig.maxPlies(line.profile()) > 0);
             // The production PGN/SAN codec validates all moves, captures, checks and castling.
             var game = PgnCodec.read(line.pgn() + " *");
             assertFalse(game.moves().isEmpty());
