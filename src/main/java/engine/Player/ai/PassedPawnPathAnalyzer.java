@@ -11,11 +11,16 @@ public final class PassedPawnPathAnalyzer {
     private PassedPawnPathAnalyzer() {}
 
     public static int score(Player player) {
+        return score(player, null);
+    }
+
+    static int score(Player player, PawnStructureCache.Facts facts) {
+        if (facts != null && facts.side(player.getAlliance()).passers() == 0) return 0;
         Board board = player.getCurrentBoard();
         int phase = KingPositionEvaluator.phase(board), score = 0;
         if (phase == FULL) return 0;
         for (Piece pawn : player.getActivePieces()) {
-            if (!PassedPawnAnalyzer.isEligible(player, pawn)) continue;
+            if (!PassedPawnAnalyzer.isEligible(player, pawn, facts)) continue;
             int square = pawn.getPiecePosition(), rank = player.getAlliance().isWhite() ? 8 - square / 8 : square / 8 + 1;
             if (rank < PATH_MIN_RANK) continue;
             int bonus = 0, step = 8 * player.getAlliance().getDirection();

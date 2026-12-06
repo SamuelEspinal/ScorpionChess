@@ -16,7 +16,7 @@ import static engine.Player.ai.SearchResult.StopReason.*;
 
 public final class IterativeSearch {
     private final LongSupplier clock;
-    private final int cacheCapacity;
+    private final int cacheCapacity, pawnCacheCapacity;
     private final boolean historyEnabled, exchangeEnabled, counterEnabled;
     public IterativeSearch() { this(System::nanoTime, 16_384); }
     public IterativeSearch(boolean cacheEnabled) { this(System::nanoTime, cacheEnabled ? 16_384 : 0); }
@@ -29,12 +29,17 @@ public final class IterativeSearch {
         this(clock, cacheCapacity, historyEnabled, exchangeEnabled, true);
     }
     IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled) {
+        this(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled, PawnStructureCache.DEFAULT_CAPACITY);
+    }
+    IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled, int pawnCacheCapacity) {
         if (cacheCapacity < 0) throw new IllegalArgumentException("Negative cache capacity");
+        if (pawnCacheCapacity < 0) throw new IllegalArgumentException("Negative pawn-cache capacity");
         this.clock = clock;
         this.cacheCapacity = cacheCapacity;
         this.historyEnabled = historyEnabled;
         this.exchangeEnabled = exchangeEnabled;
         this.counterEnabled = counterEnabled;
+        this.pawnCacheCapacity = pawnCacheCapacity;
     }
 
     public SearchResult search(Board board, SearchLimits limits) {
@@ -80,6 +85,7 @@ public final class IterativeSearch {
         final QuietMoveOrdering quietMoves = new QuietMoveOrdering(historyEnabled, counterEnabled);
         long cacheHits, cacheCutoffs;
         final TranspositionTable table = cacheCapacity == 0 ? null : new TranspositionTable(cacheCapacity);
+        final PawnStructureCache pawnCache = pawnCacheCapacity == 0 ? null : new PawnStructureCache(pawnCacheCapacity);
         final SearchProfiler profiler;
         final boolean reuseResult, reuseTransitions;
         Run(SearchLimits limits, SearchProfiler profiler, boolean reuseResult, boolean reuseTransitions) {
@@ -101,7 +107,8 @@ public final class IterativeSearch {
 
         int evaluateKnown(Board board, GameResult result) {
             GameResult effective = reuseResult ? result : adjudicate(board);
-            return StandardBoardEvaluator.get().evaluate(board, 0, effective);
+            PawnStructureCache.Facts facts = pawnCache == null || effective.isTerminal() ? null : pawnCache.get(board);
+            return StandardBoardEvaluator.get().evaluate(board, 0, effective, facts);
         }
 
         MoveTransition validate(Move move) {

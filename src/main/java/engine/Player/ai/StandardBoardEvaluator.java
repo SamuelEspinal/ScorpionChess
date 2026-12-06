@@ -31,6 +31,11 @@ public final class StandardBoardEvaluator
 
     /** Search-only path: result must have just been computed for this immutable board. */
     int evaluate(final Board board, final int depth, final GameResult result) {
+        return evaluate(board, depth, result, null);
+    }
+
+    /** Supplied facts must match both pawn placements; phase, pieces, kings and terminal policy remain live. */
+    int evaluate(Board board, int depth, GameResult result, PawnStructureCache.Facts facts) {
         if (result.reason() == GameResult.Reason.CHECKMATE) {
             final int remainingDepth = Math.min(Math.max(depth, 0), 1_000);
             final int mateScore = MATE_SCORE + remainingDepth;
@@ -42,7 +47,7 @@ public final class StandardBoardEvaluator
             return 0;
         }
 
-        return score(board.whitePlayer(), depth) - score(board.blackPlayer(), depth);
+        return score(board.whitePlayer(), depth, facts) - score(board.blackPlayer(), depth, facts);
     }
 
     /** Engine units, from White's perspective. Raw terms remain visible even for terminal boards. */
@@ -58,10 +63,16 @@ public final class StandardBoardEvaluator
     }
 
     public Breakdown breakdown(Board board, int depth) {
-        return new Breakdown(sideScore(board.whitePlayer()), sideScore(board.blackPlayer()), GameResult.forBoard(board), evaluate(board, depth));
+        return breakdown(board, depth, null);
     }
 
-    private static SideScore sideScore(Player player) {
+    Breakdown breakdown(Board board, int depth, PawnStructureCache.Facts facts) {
+        GameResult result = GameResult.forBoard(board);
+        return new Breakdown(sideScore(board.whitePlayer(), facts), sideScore(board.blackPlayer(), facts),
+                result, evaluate(board, depth, result, facts));
+    }
+
+    private static SideScore sideScore(Player player, PawnStructureCache.Facts facts) {
         int material = 0, positioning = 0, bishopColors = 0;
         for (Piece piece : player.getActivePieces()) {
             material += piece.getPieceValue();
@@ -70,8 +81,8 @@ public final class StandardBoardEvaluator
         }
         return new SideScore(material, positioning, bishopColors == 3 ? BISHOP_PAIR_BONUS : 0,
                 mobility(player), kingThreats(player), attacks(player),
-                pawnStructure(player), kingSafety(player), PawnShieldAnalyzer.score(player), RookStructureAnalyzer.score(player),
-                PassedPawnAnalyzer.score(player), KingPawnDistanceAnalyzer.score(player), PassedPawnPathAnalyzer.score(player));
+                PawnStructureAnalyzer.get().pawnStructureScore(player, facts), kingSafety(player), PawnShieldAnalyzer.score(player), RookStructureAnalyzer.score(player),
+                PassedPawnAnalyzer.score(player, facts), KingPawnDistanceAnalyzer.score(player, facts), PassedPawnPathAnalyzer.score(player, facts));
     }
 
     public String evaluationDetails(final Board board, final int depth) {
@@ -99,7 +110,7 @@ public final class StandardBoardEvaluator
     }
     @VisibleForTesting
     private static int score(final Player player,
-                             final int depth) {
+                             final int depth, PawnStructureCache.Facts facts) {
 
         //GamePhase gamePhase = determineGamePhase(player);
 
@@ -107,13 +118,13 @@ public final class StandardBoardEvaluator
                 kingThreats(player) +
                 attacks(player) +
                 pieceEvaluations(player) + 
-                pawnStructure(player) +
+                PawnStructureAnalyzer.get().pawnStructureScore(player, facts) +
                 kingSafety(player) +
                 PawnShieldAnalyzer.score(player) +
                 RookStructureAnalyzer.score(player) +
-                PassedPawnAnalyzer.score(player) +
-                KingPawnDistanceAnalyzer.score(player) +
-                PassedPawnPathAnalyzer.score(player);
+                PassedPawnAnalyzer.score(player, facts) +
+                KingPawnDistanceAnalyzer.score(player, facts) +
+                PassedPawnPathAnalyzer.score(player, facts);
 
         /* switch (gamePhase) {
             case OPENING:
@@ -168,10 +179,6 @@ public final class StandardBoardEvaluator
 
     private static int check(final Player player) {
         return player.getOpponent().isInCheck() ? CHECK_BONUS : 0;
-    }
-
-    private static int pawnStructure(final Player player) {
-        return PawnStructureAnalyzer.get().pawnStructureScore(player);
     }
 
     private static int kingSafety(final Player player) {

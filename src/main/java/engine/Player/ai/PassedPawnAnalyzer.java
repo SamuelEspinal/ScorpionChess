@@ -10,13 +10,19 @@ public final class PassedPawnAnalyzer {
     private PassedPawnAnalyzer() {}
 
     public static int score(Player player) {
+        return score(player, null);
+    }
+
+    static int score(Player player, PawnStructureCache.Facts facts) {
+        if (facts != null && facts.side(player.getAlliance()).passers() == 0) return 0;
         int score = 0, phase = KingPositionEvaluator.phase(player.getCurrentBoard());
         boolean white = player.getAlliance().isWhite();
         for (Piece pawn : player.getActivePieces()) {
-            if (!isEligible(player, pawn)) continue;
+            if (!isEligible(player, pawn, facts)) continue;
             int square = pawn.getPiecePosition(), row = square / 8, file = square % 8;
             int rank = white ? 8 - row : row + 1;
-            boolean protectedPawn = isPawnSupported(player, row, file);
+            boolean protectedPawn = facts == null ? isPawnSupported(player, row, file)
+                    : facts.side(player.getAlliance()).protectedPawn(square);
             int middlegame = middlegame(rank) + (protectedPawn ? PROTECTED_MIDDLEGAME_BONUS : 0);
             int endgame = endgame(rank) + (protectedPawn ? PROTECTED_ENDGAME_BONUS : 0);
             int bonus = (middlegame * phase + endgame * (FULL - phase)) / FULL;
@@ -32,6 +38,11 @@ public final class PassedPawnAnalyzer {
         int row = pawn.getPiecePosition() / 8, file = pawn.getPiecePosition() % 8;
         boolean white = player.getAlliance().isWhite();
         return row > 0 && row < 7 && isFrontmost(player, row, file, white) && isPassed(player, row, file, white);
+    }
+
+    static boolean isEligible(Player player, Piece pawn, PawnStructureCache.Facts facts) {
+        return facts == null ? isEligible(player, pawn) : pawn.getPieceType() == Piece.PieceType.PAWN
+                && pawn.getPieceAlliance() == player.getAlliance() && facts.side(player.getAlliance()).passed(pawn.getPiecePosition());
     }
 
     private static boolean isPawnSupported(Player player, int row, int file) {

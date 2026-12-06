@@ -32,6 +32,12 @@ public final class PawnStructureAnalyzer {
         return calculatePawnColumnStack(pawnsOnColumnTable) + calculateIsolatedPawnPenalty(pawnsOnColumnTable);
     }
 
+    int pawnStructureScore(Player player, PawnStructureCache.Facts facts) {
+        if (facts == null) return pawnStructureScore(player);
+        var side = facts.side(player.getAlliance());
+        return side.isolated() * ISOLATED_PAWN_PENALTY + side.doubled() * DOUBLED_PAWN_PENALTY;
+    }
+
     private static Collection<Piece> calculatePlayerPawns(final Player player) {
         return player.getActivePieces().stream().filter(piece -> piece.getPieceType() == Piece.PieceType.PAWN).collect(Collectors.toList());
     }

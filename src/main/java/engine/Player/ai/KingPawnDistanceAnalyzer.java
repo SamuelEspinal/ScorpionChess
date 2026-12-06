@@ -10,10 +10,15 @@ public final class KingPawnDistanceAnalyzer {
     private KingPawnDistanceAnalyzer() {}
 
     public static int score(Player player) {
+        return score(player, null);
+    }
+
+    static int score(Player player, PawnStructureCache.Facts facts) {
+        if (facts != null && facts.side(player.getAlliance()).passers() == 0) return 0;
         int phase = KingPositionEvaluator.phase(player.getCurrentBoard()), score = 0;
         if (phase == FULL) return 0;
         for (Piece pawn : player.getActivePieces()) {
-            if (!PassedPawnAnalyzer.isEligible(player, pawn)) continue;
+            if (!PassedPawnAnalyzer.isEligible(player, pawn, facts)) continue;
             int square = pawn.getPiecePosition(), rank = player.getAlliance().isWhite() ? 8 - square / 8 : square / 8 + 1;
             if (rank < KING_DISTANCE_MIN_RANK) continue;
             int next = square + 8 * player.getAlliance().getDirection();
