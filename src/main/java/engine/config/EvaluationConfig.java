@@ -21,7 +21,7 @@ public final class EvaluationConfig {
         private General() {}
         public static final int CHECK_BONUS = 20; // Giving check, once per side.
         public static final int ATTACK_MULTIPLIER = 1; // Per candidate capture of equal/more valuable material.
-        public static final int TWO_BISHOPS_BONUS = 25; // Existing exactly-two-bishops condition.
+        public static final int BISHOP_PAIR_BONUS = 25; // Once per side with bishops on both square colours, including promotions.
     }
 
     // MOBILITY: per king-safe N/B/R/Q candidate destination (captures included), no ratios.

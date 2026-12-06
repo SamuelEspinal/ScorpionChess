@@ -93,6 +93,8 @@ Rook activity awards +20 on open files or +10 on semi-open files (no friendly pa
 
 Passed pawns receive advancement bonuses that grow toward promotion and increase in endgames. Enemy pawns ahead on the same or adjacent files prevent the bonus; only the frontmost friendly pawn per file scores. Any immediate blocker reduces the bonus to 25 percent. Rank tables and the blocker percentage live in `EvaluationConfig.PassedPawns`, and Evaluate Board displays the term separately.
 
+The bishop-pair bonus applies once when friendly bishops occupy both square colours. Promoted bishops count; two same-colour bishops do not qualify. The weight remains `EvaluationConfig.General.BISHOP_PAIR_BONUS = 25`.
+
 ## Saved games
 
 The File menu supports loading/pasting/exporting six-field FEN and loading/saving one PGN mainline. Failed imports preserve the current game. Saves replace UTF-8 files after complete serialization; overwrite confirmation is handled by the desktop UI.

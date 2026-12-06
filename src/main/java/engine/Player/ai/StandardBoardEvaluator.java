@@ -62,13 +62,13 @@ public final class StandardBoardEvaluator
     }
 
     private static SideScore sideScore(Player player) {
-        int material = 0, positioning = 0, bishops = 0;
+        int material = 0, positioning = 0, bishopColors = 0;
         for (Piece piece : player.getActivePieces()) {
             material += piece.getPieceValue();
             positioning += positioning(player, piece);
-            if (piece.getPieceType() == BISHOP) bishops++;
+            bishopColors |= bishopColor(piece);
         }
-        return new SideScore(material, positioning, bishops == 2 ? TWO_BISHOPS_BONUS : 0,
+        return new SideScore(material, positioning, bishopColors == 3 ? BISHOP_PAIR_BONUS : 0,
                 mobility(player), kingThreats(player), attacks(player),
                 pawnStructure(player), kingSafety(player), PawnShieldAnalyzer.score(player), RookStructureAnalyzer.score(player),
                 PassedPawnAnalyzer.score(player));
@@ -163,14 +163,18 @@ public final class StandardBoardEvaluator
 
     private static int pieceEvaluations(final Player player) {
         int pieceValuationScore = 0;
-        int numBishops = 0;
+        int bishopColors = 0;
         for (final Piece piece : player.getActivePieces()) {
             pieceValuationScore += piece.getPieceValue() + positioning(player, piece);
-            if(piece.getPieceType() == BISHOP) {
-                numBishops++;
-            }
+            bishopColors |= bishopColor(piece);
         }
-        return pieceValuationScore + (numBishops == 2 ? TWO_BISHOPS_BONUS : 0);
+        return pieceValuationScore + (bishopColors == 3 ? BISHOP_PAIR_BONUS : 0);
+    }
+
+    private static int bishopColor(Piece piece) {
+        if (piece.getPieceType() != BISHOP) return 0;
+        int square = piece.getPiecePosition();
+        return 1 << ((square / 8 + square % 8) & 1);
     }
 
     private static int positioning(Player player, Piece piece) {

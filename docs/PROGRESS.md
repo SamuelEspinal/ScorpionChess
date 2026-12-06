@@ -2,11 +2,46 @@
 
 Last updated: December 6, 2026.
 
-Current focus: phase-aware passed-pawn scoring implemented and verified on feat/ai-improvements. Each completed step must be committed/pushed before reporting back.
+Current focus: adopted 20-change AI roadmap recorded; item 2 (bishop pair) implemented and verified on feat/ai-improvements. Item 1 (broader tactical/endgame benchmarks) remains pending. Commit/push each finished step before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
+## Adopted next 20 AI changes
+
+User adopted this list on December 6, 2026 and selected item 2 first. ROADMAP.md contains detailed acceptance criteria/references locally; this copy is versioned under the existing policy excluding supporting AI documents except progress. Keep numbering stable. Planned scope does not authorize implementing all entries in one run. Match testing remains deferred until requested; 17–20 require stronger measurement. All evaluation weights go in EvaluationConfig, with focused tests, architecture/progress updates and commit/push at completion.
+
+| # | Change | Status |
+| --- | --- | --- |
+| 1 | Expand tactical/endgame benchmark positions | Pending |
+| 2 | Correct bishop-pair detection | Implemented / verified, 591 total checks |
+| 3 | Add pawn-safe mobility | Pending |
+| 4 | Connected-rook evaluation | Pending |
+| 5 | Protected passed pawns | Pending |
+| 6 | King distance around passed pawns | Pending |
+| 7 | Passed-pawn path control | Pending |
+| 8 | Scale king-zone pressure by attacking material | Pending |
+| 9 | Review candidate-capture attack bonus | Pending |
+| 10 | Countermove ordering | Pending |
+| 11 | Pawn-structure caching | Pending |
+| 12 | Principal Variation Search | Pending |
+| 13 | Aspiration windows | Pending |
+| 14 | Clock-aware time management | Pending |
+| 15 | UCI interface | Pending |
+| 16 | Controlled version-versus-version matches | Deferred by user |
+| 17 | Guarded null-move pruning | Measurement-gated |
+| 18 | Conservative late-move reductions | Measurement-gated |
+| 19 | Tune evaluation weights from data | Measurement-gated |
+| 20 | Difficulty profiles and calibration | Measurement-gated |
+
+Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
+
 ## Resume here
+
+Latest bishop-pair increment (December 6): user adopted the next-20 list as the roadmap and authorized item 2. Replaced exactly-two bishop counting in both actual evaluation and SideScore with square-colour coverage. Each bishop contributes one bit using (row + file) parity; the side receives one bonus when both bits are present. Two or more same-colour bishops receive zero; three-plus bishops covering both colours receive one bonus. Non-bishops cannot supply colour coverage. Renamed the central General.TWO_BISHOPS_BONUS to BISHOP_PAIR_BONUS, retaining the 25-point weight; no retuning or other scoring term changes. Background reviewed: Chess Programming Wiki's Bishop Pair page explains complementary square-colour coverage.
+
+Twenty-seven new checks cover zero/one/two/three/four bishops, same/mixed colours for both sides, rank/file parity, initial pairs, non-bishop exclusion, terminal overrides and eight actual bishop-underpromotion cases with exact undo and scoring/report agreement. The nine fixed score baselines are unchanged: 0, 0, +972, -972, 552, +250, -250, 1000000, 0. Corrected promotion-edge cases change by -25 for two same-colour bishops and +25 for three-plus covering both colours; raw component checks verify the condition directly.
+
+Clean headless wrapper verify passes 589 Surefire checks plus two packaged-JAR checks (591 total), zero failures/errors/skips; playable JAR rebuilt. Log target/bishop-pair-verification.log; component report target/evaluation-baseline.txt. Existing search oracles, budgets, cache/ordering, rule/session/file/GUI-adapter and packaging tests pass. Native top-level windows and hosted CI were not exercised. No Elo/strength gain is claimed. Architecture/roadmap updated locally, test documentation updated; supporting AI documents remain excluded except this progress copy. This entry accompanies the bishop-pair commit/push on feat/ai-improvements. Next pending roadmap item is 1; its broader benchmark pack has not been marked complete merely because new bishop regressions were added.
 
 Latest passed-pawn increment (December 6): user authorized implementation. Added PassedPawnAnalyzer as a separate evaluation term and EvaluationConfig.PassedPawns as the single tuning source. A pawn qualifies when no enemy pawn is strictly ahead on its own or either adjacent file. Pawns behind or level do not prevent passed status; file edges do not wrap. Only the frontmost friendly pawn on a file receives the bonus, avoiding doubled-pawn promotion-potential stacking. Existing isolated/doubled penalties and pawn square tables remain unchanged.
 
