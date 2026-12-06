@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: steps 13–14 implemented/verified; next is authorized step 15 (clock-aware time management).
+Current focus: steps 13–15 implemented/verified; next is authorized step 16 (UCI adapter).
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -26,7 +26,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 12 | Pawn-structure caching | Implemented / verified: 938 checks, collision/isolation parity and measured cost |
 | 13 | Principal Variation Search | Implemented / verified: 940 checks |
 | 14 | Aspiration windows | Implemented / verified: 944 checks |
-| 15 | Clock-aware time management | Pending |
+| 15 | Clock-aware time management | Implemented / verified: 948 checks |
 | 16 | UCI interface | Pending |
 | 17 | Controlled version-versus-version matches | Deferred by user |
 | 18 | Guarded null-move pruning | Measurement-gated |
@@ -37,6 +37,10 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Step 15 — clock-aware budgets: SearchLimits now carries softMillis <= maxMillis, retaining the old three-argument fixed-time constructor. TimeManagement allocates remaining time/moves-to-go (default estimate 30), plus 75 percent of increment, with an overhead reserve up to 50 ms/10 percent. Hard budget is at most 3x soft and never beyond current usable time. Arithmetic saturates safely; exhausted clocks still permit the minimum 1 ms legal-fallback attempt. Policies live in SearchPolicyConfig. Soft expiry is checked only after publication of a completed iteration; hard expiry interrupts node/retry work and preserves the last complete result. New stop reason SOFT_TIME_LIMIT is explicit. These remain cooperative limits, not a wall-time guarantee. Reference: https://chessprogramming.org/Time_Management.
+
+Clean offline headless verify passed 945 Surefire + 3 packaged checks (948 total), no failures/errors/skips. Four new tests cover exact allocations, increment/moves-to-go effects, exhausted/huge clocks and invalid inputs, fake-clock soft-stop score/PV parity, and hard-stop legal fallback. Existing budget/cancellation/PVS/aspiration/mate/cache/controller/packaging checks pass. Desktop fixed SearchConfig behavior is unchanged; no GUI game clock is introduced. The authorized UCI adapter will supply real remaining-clock/increment inputs in step 16. User SearchConfig edits and local AI-document exclusions remain preserved.
 
 Step 14 — aspiration windows: from depth 3, begin within +/-25 points of the previous completed score, controlled by SearchPolicyConfig. On failure, widen only the failed endpoint exponentially; mate-sized swings expand that endpoint directly to the full bound. First/mate-prior iterations retain full root windows. PVS stays enabled inside the retry. Bound results are not published as completed iterations; node/time exhaustion preserves the previous depth. SearchResult exposes fail-low/high counters. Reference: https://chessprogramming.org/Aspiration_Windows.
 

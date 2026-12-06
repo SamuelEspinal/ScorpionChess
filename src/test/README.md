@@ -58,7 +58,7 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 
 `testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
 
-Latest clean verification passes 941 Surefire checks plus three packaged-application integration checks (944 total), zero failures/errors/skips. Roadmap steps 7–12 add passer king-distance/path terms, opponent-material pressure scaling, legal positive-SEE capture threats, countermove ordering and pawn-fact caching. Fixed baselines intentionally changed to +/-961 for extra queens and +/-242 for single passers. All 24 position-pack objectives pass; comparisons record score/node/PV changes without claiming Elo. See [PROGRESS.md](../../docs/PROGRESS.md) for per-step evidence and limits. Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+Latest clean verification passes 945 Surefire checks plus three packaged-application integration checks (948 total), zero failures/errors/skips. Roadmap steps 7–12 add passer king-distance/path terms, opponent-material pressure scaling, legal positive-SEE capture threats, countermove ordering and pawn-fact caching. Fixed baselines intentionally changed to +/-961 for extra queens and +/-242 for single passers. All 24 position-pack objectives pass; comparisons record score/node/PV changes without claiming Elo. See [PROGRESS.md](../../docs/PROGRESS.md) for per-step evidence and limits. Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
 
 ## Tactical and endgame position pack
 
@@ -154,3 +154,5 @@ After test compilation/package, run `engine.Player.ai.CaptureThreatBenchmark` wi
 TestPrincipalVariationSearch compares both-colour fixed-horizon scores against full-window search with position cache on/off, exercises actual scout re-searches, replays PVs, and preserves the last complete iteration under node exhaustion. Report: target/pvs-comparison.txt. More/fewer nodes are fixture-dependent; not an Elo claim.
 
 TestAspirationWindows covers failed endpoint widening, mate swings, full-window parity for both colours, real retry counters and budget exhaustion before publication. Report: target/aspiration-comparison.txt. Step 14 verification: 944 total checks.
+
+TestTimeManagement checks allocation from remaining time/increment/moves-to-go, low/huge values and invalid inputs; injected monotonic clocks verify soft iteration-boundary stops and hard-deadline fallback without sleeps. Step 15 verification: 948 total checks.

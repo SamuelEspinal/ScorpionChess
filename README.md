@@ -136,3 +136,5 @@ Capture threats now reward only legal captures with positive SEE gain, once per 
 Search uses Principal Variation Search: later alternatives get narrow probes and promising in-window results receive full re-searches. Scores and legal moves are unchanged at an equal completed horizon; node effects depend on the position.
 
 Deeper iterations use aspiration windows around the last completed score, widening failed bounds before publishing a result. `SearchPolicyConfig` stores the initial width and starting depth; node costs can improve or regress depending on score stability.
+
+Clock-aware callers can use `TimeManagement.allocate` for soft/hard budgets from remaining time and increment; policy constants live in `SearchPolicyConfig`. The desktop still uses its fixed per-move limits. Chess FEN move counters are unrelated to these thinking-time clocks.

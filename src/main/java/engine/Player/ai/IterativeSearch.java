@@ -184,13 +184,18 @@ public final class IterativeSearch {
                     Value value = iteration(board, depth, score, pv);
                     // Do not publish an iteration that completed after its deadline.
                     cancelled();
-                    if (clock.getAsLong() - started >= TimeUnit.MILLISECONDS.toNanos(limits.maxMillis())) {
+                    long elapsed = clock.getAsLong() - started;
+                    if (elapsed >= TimeUnit.MILLISECONDS.toNanos(limits.maxMillis())) {
                         throw new BudgetStop(TIME_LIMIT);
                     }
                     best = value.line().get(0);
                     score = value.score();
                     pv = value.line();
                     completed = depth;
+                    if (depth < limits.maxDepth() && elapsed >= TimeUnit.MILLISECONDS.toNanos(limits.softMillis())) {
+                        reason = SOFT_TIME_LIMIT;
+                        break;
+                    }
                 } catch (BudgetStop stop) { reason = stop.reason; break; }
             }
             cancelled();
