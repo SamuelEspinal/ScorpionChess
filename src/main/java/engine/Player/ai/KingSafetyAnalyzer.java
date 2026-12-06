@@ -27,7 +27,23 @@ public final class KingSafetyAnalyzer {
                 }
             }
         }
-        return -Math.min(MAX_PENALTY, pressure * MULTIPLIER);
+        int raw = Math.min(MAX_PENALTY, pressure * MULTIPLIER);
+        if (raw == 0) return 0;
+        return -Math.min(MAX_PENALTY, Math.max(MIN_PRESSURE_PENALTY, raw * materialPercent(player) / 100));
+    }
+
+    static int materialPercent(Player player) {
+        int phase = 0;
+        for (Piece enemy : player.getOpponent().getActivePieces()) {
+            phase += switch (enemy.getPieceType()) {
+                case KNIGHT, BISHOP -> engine.config.EvaluationConfig.Phase.MINOR;
+                case ROOK -> engine.config.EvaluationConfig.Phase.ROOK;
+                case QUEEN -> engine.config.EvaluationConfig.Phase.QUEEN;
+                default -> 0;
+            };
+        }
+        int percent = Math.max(MIN_MATERIAL_PERCENT, Math.min(100, phase * 100 / engine.config.EvaluationConfig.Phase.SIDE_FULL));
+        return player.isInCheck() ? Math.max(percent, IN_CHECK_MIN_PERCENT) : percent;
     }
 
     private static int attackWeight(final Piece piece) {

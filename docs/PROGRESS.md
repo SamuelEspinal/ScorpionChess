@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: steps 7–8 implemented/verified; next is authorized step 9 (material-scaled king pressure).
+Current focus: steps 7–9 implemented/verified; next is authorized step 10 (capture-threat review).
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -20,7 +20,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 6 | Protected passed pawns | Implemented / verified: friendly pawn support, phase/blockade interaction, symmetry and component/corpus reports |
 | 7 | King distance around passed pawns | Implemented / verified: 905 total checks |
 | 8 | Passed-pawn path control | Implemented / verified: 911 total checks |
-| 9 | Scale king-zone pressure by attacking material | Pending |
+| 9 | Scale king-zone pressure by attacking material | Implemented / verified: 914 total checks |
 | 10 | Review candidate-capture attack bonus | Pending |
 | 11 | Countermove ordering | Pending |
 | 12 | Pawn-structure caching | Pending |
@@ -37,6 +37,10 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Step 9 — material-scaled king pressure (December 6): KingSafetyAnalyzer scales its existing capped geometric pressure by the opponent's non-pawn phase / SIDE_FULL, clamped to 25..100 percent. IN_CHECK_MIN_PERCENT=100 preserves full pressure while checked; MIN_PRESSURE_PENALTY=1 preserves a nonzero sparse-pressure signal only when raw pressure exists. Final penalty remains capped at 75. All scalars are in EvaluationConfig.KingPressure. Defending-side material does not set this scale; promoted enemy material clamps. This changes king-zone pressure only; terminal scores/check bonuses/pawn shield stay separate. Research: https://chessprogramming.org/King_Safety (scaling by opponent material). Floors/percentages are explicit project policy, not calibrated strength claims.
+
+Headless offline Maven verify passed 911 Surefire + 3 packaged checks (914 total), zero failures/errors/skips; target/step9-verify.log. Three new regressions cover scale levels, defending material independence, promotion clamping, sparse signals, checking rook pressure, no-pressure zero, colour diagnostics and mate scoring. Existing king geometry, search/cancellation and lifecycle regressions pass. Updated intended raw-pressure expectations: sparse pawn -4 -> -1, edge pawn -2 -> -1, lone queen non-check zone -16 -> -5; checking piece pressure retains prior values. White/black extra-queen baseline totals change +/-972 -> +/-961 solely from the 11-point pressure reduction; passer +/-242 baselines remain. All 24 benchmark tasks pass; target/step9-comparison.txt records objective-preserving score/node/PV differences. Native-window/hosted-CI/match strength unverified. Step 10 next; preserve user SearchConfig edits and local AI-file exclusions.
 
 Step 8 — passed-pawn path control (December 6): added PassedPawnPathAnalyzer and separate pawnPath SideScore/diagnostic. For eligible rank-4+ passers, inspect empty forward squares through promotion, stopping before the first occupied square. Current-placement geometric control scores friendly-only +2, enemy-only -3, contested -1; neutral squares zero. Clamp per passer to +/-12 and taper by endgame phase. Weights/minimum rank/cap live in EvaluationConfig.PassedPawns. Immediate occupancy remains handled by the old blocker discount; the path term does not infer future attacks, routes, tempo or promotion certainty. Extracted existing KingSafetyAnalyzer geometry to shared GeometricAttacks; kings control adjacent squares for path analysis but remain weight-zero in king pressure. Pinned controls remain geometric. Reference: https://chessprogramming.org/Passed_Pawn (control of stop/telestop); exact weights are project choices.
 

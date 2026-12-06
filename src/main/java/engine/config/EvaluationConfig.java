@@ -77,6 +77,10 @@ public final class EvaluationConfig {
         private KingPressure() {}
         public static final int PAWN = 1, KNIGHT = 2, BISHOP = 2, ROOK = 3, QUEEN = 4;
         public static final int MULTIPLIER = 2, MAX_PENALTY = 75;
+        // Scale capped pressure by OPPONENT non-pawn phase / Phase.SIDE_FULL, with a sparse-material floor.
+        // Check keeps full pressure; any nonzero raw pressure retains at least one point after rounding.
+        public static final int MIN_MATERIAL_PERCENT = 25, IN_CHECK_MIN_PERCENT = 100;
+        public static final int MIN_PRESSURE_PENALTY = 1; // Preserve a nonzero signal only when raw pressure exists.
     }
 
     // PAWN SHIELD: king file and adjacent files, only while the king is on its home two ranks.

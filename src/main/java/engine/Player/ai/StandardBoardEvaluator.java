@@ -90,7 +90,7 @@ public final class StandardBoardEvaluator
                 + (engine.config.EvaluationConfig.Mobility.EXCLUDE_ENEMY_PAWN_ATTACKS ? "on" : "off") + "): " + side.mobility()
                 + "\nCheck: " + side.check() + "\nAttacks (candidate captures): " + side.attacks()
                 + "\nPawn structure: " + side.pawns()
-                + "\nKing safety (king-zone pressure): " + side.kingSafety()
+                + "\nKing safety (material-scaled king-zone pressure): " + side.kingSafety()
                 + "\nPawn shield (opponent-phase scaled): " + side.pawnShield()
                 + "\nRook activity (files/seventh rank/connections): " + side.rookActivity()
                 + "\nPassed pawns (support/phase/blockade adjusted): " + side.passedPawns()

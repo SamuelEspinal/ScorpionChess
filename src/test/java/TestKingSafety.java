@@ -29,13 +29,13 @@ class TestKingSafety {
                 pgn.FenUtilities.createGameFromFEN("6k1/8/8/8/3Q4/8/8/6K1 w - - 0 1"), 0);
         assertEquals(0, details.white().kingSafety());
         // d4-g7-h8 diagonal reaches two squares in Black's king zone.
-        assertEquals(-16, details.black().kingSafety());
+        assertEquals(-5, details.black().kingSafety()); // Lone queen: 4/12 material scale, with integer rounding.
     }
 
     @TestFactory Stream<DynamicTest> directPressureHasDefinedWeights() {
         record Case(Piece enemy, int expected) {}
         return Stream.of(
-                new Case(new Pawn(Alliance.BLACK, square("e6")), -4),
+                new Case(new Pawn(Alliance.BLACK, square("e6")), -1),
                 new Case(new Knight(Alliance.BLACK, square("f6")), -8),
                 new Case(new Bishop(Alliance.BLACK, square("b7")), -8),
                 new Case(new Rook(Alliance.BLACK, square("e8")), -12),
@@ -64,8 +64,8 @@ class TestKingSafety {
                 new King(Alliance.BLACK, square("h7"), false, false),
                 new King(Alliance.WHITE, square("a1"), false, false),
                 new Pawn(Alliance.WHITE, square("h5")));
-        assertEquals(-2, score(white));
-        assertEquals(-2, KingSafetyAnalyzer.get().kingSafetyScore(black.blackPlayer()));
+        assertEquals(-1, score(white));
+        assertEquals(-1, KingSafetyAnalyzer.get().kingSafetyScore(black.blackPlayer()));
     }
 
     @Test void geometricPressureIncludesPinnedAttackers() {

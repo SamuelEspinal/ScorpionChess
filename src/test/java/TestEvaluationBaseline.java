@@ -20,8 +20,8 @@ class TestEvaluationBaseline {
                 {"stalemate", "k7/2Q5/2K5/8/8/8/8/8 b - - 0 1"}
         };
         // Single-passer endings include an 8-point king-distance reduction; other baseline totals are unchanged.
-        int[] expectedScores = {0, 0, 972, -972, 552, 242, -242, 1_000_000, 0};
-        int[] beforePassers = {0, 0, 972, -972, 552, 150, -150};
+        int[] expectedScores = {0, 0, 961, -961, 552, 242, -242, 1_000_000, 0};
+        int[] beforePassers = {0, 0, 961, -961, 552, 150, -150};
         StringBuilder report = new StringBuilder("Evaluation baseline at depth 0; positive favors White.\n\n");
         var evaluator = StandardBoardEvaluator.get();
         int fixtureIndex = 0;
