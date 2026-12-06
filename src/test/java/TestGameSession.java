@@ -1,5 +1,5 @@
 import application.GameSession;
-import engine.Player.MoveTransition;
+import engine.player.MoveTransition;
 import engine.board.Board;
 import engine.board.Move;
 import org.junit.jupiter.api.Test;

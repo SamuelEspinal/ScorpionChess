@@ -1,5 +1,5 @@
 import engine.Alliance;
-import engine.Player.ai.OpeningBook;
+import engine.ai.book.OpeningBook;
 import engine.board.Board;
 import engine.board.Move;
 import engine.board.PositionKey;

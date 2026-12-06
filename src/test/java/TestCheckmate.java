@@ -3,9 +3,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import engine.Player.MoveTransition;
-import engine.Player.ai.AlphaBetaWithMoveOrdering;
-import engine.Player.ai.MoveStrategy;
+import engine.player.MoveTransition;
+import engine.ai.legacy.AlphaBetaWithMoveOrdering;
+import engine.ai.legacy.MoveStrategy;
 import engine.board.Board;
 import engine.board.BoardUtils;
 import engine.board.Move;

@@ -1,4 +1,4 @@
-import engine.Player.ai.StandardBoardEvaluator;
+import engine.ai.evaluation.StandardBoardEvaluator;
 import engine.board.Board;
 import org.junit.jupiter.api.Test;
 import pgn.FenUtilities;

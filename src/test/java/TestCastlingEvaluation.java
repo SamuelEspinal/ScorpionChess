@@ -1,7 +1,7 @@
 import application.GameSession;
 import engine.Alliance;
-import engine.Player.ai.KingPositionEvaluator;
-import engine.Player.ai.StandardBoardEvaluator;
+import engine.ai.evaluation.KingPositionEvaluator;
+import engine.ai.evaluation.StandardBoardEvaluator;
 import engine.board.Board;
 import engine.pieces.King;
 import engine.pieces.Piece;

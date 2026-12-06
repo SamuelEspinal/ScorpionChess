@@ -37,7 +37,7 @@ public class TestDrawRules {
                 .map(text -> DynamicTest.dynamicTest(text, () -> {
                     Board board = FenUtilities.createGameFromFEN(text);
                     assertEquals(GameResult.Reason.INSUFFICIENT_MATERIAL, GameResult.forBoard(board).reason());
-                    assertEquals(0, engine.Player.ai.StandardBoardEvaluator.get().evaluate(board, 3));
+                    assertEquals(0, engine.ai.evaluation.StandardBoardEvaluator.get().evaluate(board, 3));
                 }));
     }
 

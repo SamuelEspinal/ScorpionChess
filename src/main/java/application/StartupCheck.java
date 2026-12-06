@@ -2,7 +2,7 @@ package application;
 
 import engine.board.Board;
 import engine.board.GameResult;
-import engine.Player.ai.OpeningBook;
+import engine.ai.book.OpeningBook;
 import java.io.IOException;
 import java.io.InputStream;
 import javax.imageio.ImageIO;

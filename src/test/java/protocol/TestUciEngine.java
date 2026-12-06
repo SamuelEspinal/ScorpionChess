@@ -1,6 +1,8 @@
 package protocol;
 
-import engine.Player.ai.*;
+import engine.ai.search.*;
+import engine.ai.evaluation.*;
+import engine.ai.book.*;
 import engine.board.*;
 import org.junit.jupiter.api.Test;
 import pgn.FenUtilities;

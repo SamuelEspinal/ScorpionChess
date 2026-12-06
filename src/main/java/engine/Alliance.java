@@ -1,8 +1,8 @@
 package engine;
 
-import engine.Player.BlackPlayer;
-import engine.Player.Player;
-import engine.Player.WhitePlayer;
+import engine.player.BlackPlayer;
+import engine.player.Player;
+import engine.player.WhitePlayer;
 import engine.board.BoardUtils;
 import engine.config.EvaluationConfig;
 

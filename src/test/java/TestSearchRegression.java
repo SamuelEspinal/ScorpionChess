@@ -1,6 +1,6 @@
-import engine.Player.MoveTransition;
-import engine.Player.ai.AlphaBetaWithMoveOrdering;
-import engine.Player.ai.StandardBoardEvaluator;
+import engine.player.MoveTransition;
+import engine.ai.legacy.AlphaBetaWithMoveOrdering;
+import engine.ai.evaluation.StandardBoardEvaluator;
 import engine.board.Board;
 import engine.board.BoardUtils;
 import engine.board.Move;

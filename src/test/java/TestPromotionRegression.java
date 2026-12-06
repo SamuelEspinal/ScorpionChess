@@ -1,5 +1,5 @@
 import engine.Alliance;
-import engine.Player.MoveTransition;
+import engine.player.MoveTransition;
 import engine.board.Board;
 import engine.board.Move;
 import engine.pieces.Piece;

@@ -1,6 +1,6 @@
 package pgn;
 
-import engine.Player.MoveTransition;
+import engine.player.MoveTransition;
 import engine.board.*;
 import engine.pieces.Piece;
 import java.util.List;

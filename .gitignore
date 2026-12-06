@@ -6,3 +6,8 @@
 /runs/
 __pycache__/
 *.pyc
+/releases/
+# Project notes and generated prose stay local. Source, tests and build configuration are versioned.
+*.md
+/docs/
+**/README.txt

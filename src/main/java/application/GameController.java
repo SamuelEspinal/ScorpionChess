@@ -1,7 +1,7 @@
 package application;
 
 import engine.Alliance;
-import engine.Player.MoveTransition;
+import engine.player.MoveTransition;
 import engine.board.Board;
 import engine.board.BoardUtils;
 import engine.board.Move;

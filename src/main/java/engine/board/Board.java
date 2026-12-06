@@ -7,9 +7,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import engine.Alliance;
-import engine.Player.BlackPlayer;
-import engine.Player.Player;
-import engine.Player.WhitePlayer;
+import engine.player.BlackPlayer;
+import engine.player.Player;
+import engine.player.WhitePlayer;
 import engine.board.Move.MoveFactory;
 import engine.pieces.*;
 import java.util.Collection;

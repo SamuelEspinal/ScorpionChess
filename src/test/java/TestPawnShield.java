@@ -1,6 +1,6 @@
 import engine.Alliance;
-import engine.Player.ai.PawnShieldAnalyzer;
-import engine.Player.ai.StandardBoardEvaluator;
+import engine.ai.evaluation.PawnShieldAnalyzer;
+import engine.ai.evaluation.StandardBoardEvaluator;
 import engine.board.Board;
 import engine.pieces.*;
 import org.junit.jupiter.api.Test;

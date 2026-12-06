@@ -1,12 +1,12 @@
 {
   "candidate": {
     "name": "candidate",
-    "command": ["${JAVA_HOME}/bin/java.exe", "-Xmx512m", "-Djava.awt.headless=true", "-jar", "{repo}/target/ScorpionChess-1.0-SNAPSHOT.jar", "--uci"],
+    "command": ["${JAVA_HOME}/bin/java.exe", "-Xmx512m", "-Djava.awt.headless=true", "-jar", "{repo}/releases/ScorpionChess-1.0.1.jar", "--uci"],
     "options": {"OwnBook": false}
   },
   "reference": {
     "name": "pre-live-baseline",
-    "command": ["${JAVA_HOME}/bin/java.exe", "-Xmx512m", "-Djava.awt.headless=true", "-jar", "{repo}/runs/baseline/pre-live.jar", "--uci"],
+    "command": ["${JAVA_HOME}/bin/java.exe", "-Xmx512m", "-Djava.awt.headless=true", "-jar", "{repo}/releases/ScorpionChess-1.0.0-baseline.jar", "--uci"],
     "options": {}
   },
   "settings": {

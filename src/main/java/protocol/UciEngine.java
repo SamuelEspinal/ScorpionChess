@@ -1,6 +1,8 @@
 package protocol;
 
-import engine.Player.ai.*;
+import engine.ai.search.*;
+import engine.ai.evaluation.*;
+import engine.ai.book.*;
 import engine.board.*;
 import java.io.*;
 import java.util.*;
@@ -58,7 +60,7 @@ public final class UciEngine implements AutoCloseable {
         try {
             switch (words[0].toLowerCase(Locale.ROOT)) {
                 case "uci" -> {
-                    emit("id name ScorpionChess"); emit("id author ScorpionChess contributors");
+                    emit("id name ScorpionChess " + application.EngineVersion.current()); emit("id author ScorpionChess contributors");
                     emit("option name OwnBook type check default " + engine.config.OpeningBookConfig.ENABLED);
                     emit("option name BookVariety type check default " + engine.config.OpeningBookConfig.WEIGHTED_VARIETY);
                     emit("option name UseNullMove type check default " + engine.config.SearchPolicyConfig.NULL_MOVE_ENABLED);

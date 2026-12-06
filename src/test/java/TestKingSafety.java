@@ -1,6 +1,6 @@
 import engine.Alliance;
-import engine.Player.ai.KingSafetyAnalyzer;
-import engine.Player.ai.StandardBoardEvaluator;
+import engine.ai.evaluation.KingSafetyAnalyzer;
+import engine.ai.evaluation.StandardBoardEvaluator;
 import engine.board.Board;
 import engine.pieces.*;
 import org.junit.jupiter.api.Test;

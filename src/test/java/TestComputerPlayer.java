@@ -1,4 +1,6 @@
-import engine.Player.ai.*;
+import engine.ai.search.*;
+import engine.ai.evaluation.*;
+import engine.ai.book.*;
 import engine.board.Board;
 import engine.board.Move;
 import org.junit.jupiter.api.Test;

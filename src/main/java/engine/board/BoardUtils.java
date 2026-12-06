@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import engine.Player.MoveTransition;
+import engine.player.MoveTransition;
 import engine.board.Move.MoveFactory;
 import engine.pieces.King;
 import engine.pieces.Piece;

@@ -1,11 +1,13 @@
-param([string]$Label = 'current')
+param([string]$Label = 'current', [string]$Version = '1.0.1')
 $ErrorActionPreference = 'Stop'
 if ($Label -notmatch '^[a-zA-Z0-9-]+$') { throw 'Use a simple report label.' }
 $repoPath = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Push-Location $repoPath
 try {
-    & .\mvnw.cmd -o '-DskipTests' test-compile
+    if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Use a numeric release version.' }
+    & .\mvnw.cmd -o "-Drevision=$Version" '-DskipTests' test-compile
     if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
-    & (Join-Path $env:JAVA_HOME 'bin/java.exe') -Xmx512m -cp 'target/test-classes;target/classes;target/ScorpionChess-1.0-SNAPSHOT.jar' engine.Player.ai.SearchBenchmark $Label
+    $buildPath = "target/build-$Version"
+    & (Join-Path $env:JAVA_HOME 'bin/java.exe') -Xmx512m -cp "$buildPath/test-classes;$buildPath/classes;$buildPath/ScorpionChess-$Version.jar" engine.ai.search.SearchBenchmark $Label
     if ($LASTEXITCODE -ne 0) { throw 'Profile comparison failed.' }
 } finally { Pop-Location }

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import engine.Alliance;
-import engine.Player.MoveTransition;
+import engine.player.MoveTransition;
 import engine.board.Board;
 import engine.board.Board.Builder;
 import engine.board.BoardUtils;

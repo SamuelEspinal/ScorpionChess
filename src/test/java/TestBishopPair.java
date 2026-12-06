@@ -1,5 +1,5 @@
 import engine.Alliance;
-import engine.Player.ai.StandardBoardEvaluator;
+import engine.ai.evaluation.StandardBoardEvaluator;
 import engine.board.Board;
 import engine.board.Move;
 import engine.config.EvaluationConfig.General;

@@ -1,6 +1,8 @@
 package protocol;
 
-import engine.Player.ai.*;
+import engine.ai.search.*;
+import engine.ai.evaluation.*;
+import engine.ai.book.*;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;

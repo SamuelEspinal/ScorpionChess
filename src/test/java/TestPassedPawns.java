@@ -1,6 +1,6 @@
 import engine.Alliance;
-import engine.Player.ai.PassedPawnAnalyzer;
-import engine.Player.ai.StandardBoardEvaluator;
+import engine.ai.evaluation.PassedPawnAnalyzer;
+import engine.ai.evaluation.StandardBoardEvaluator;
 import engine.board.Board;
 import engine.config.EvaluationConfig.PassedPawns;
 import engine.pieces.*;

@@ -1,5 +1,5 @@
-import engine.Player.ai.AlphaBetaWithMoveOrdering;
-import engine.Player.ai.StandardBoardEvaluator;
+import engine.ai.legacy.AlphaBetaWithMoveOrdering;
+import engine.ai.evaluation.StandardBoardEvaluator;
 import engine.board.Board;
 import engine.board.Move;
 import org.junit.jupiter.api.DynamicTest;
