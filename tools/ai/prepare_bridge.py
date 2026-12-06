@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import yaml
 
-BOT_GREETING = "Hi! I'm ScorpionChess, a custom Java chess engine in active development. Thanks for helping test my play!"
+BOT_GREETING = "Hi! I'm ScorpionChess, a custom Java chess engine developed by DamoStudios. Thanks for playing!"
 
 
 def configure(config, jar, java, records, rated=False, null_move=False, lmr=False):
