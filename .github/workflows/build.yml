@@ -44,4 +44,5 @@ jobs:
           path: |
             target/surefire-reports/
             target/failsafe-reports/
+            target/position-benchmark-*.txt
           if-no-files-found: ignore

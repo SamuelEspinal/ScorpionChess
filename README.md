@@ -77,7 +77,7 @@ Quiet move ordering uses two killer hints per ply and bounded history rewards pe
 
 Static exchange evaluation estimates material gain after legal recaptures on a move's destination. Non-losing tactics are searched before quiet hints, and losing exchanges after them; a preferred PV/cache move retains first priority. SEE is used only for ordering and never discards a move. It is a least-attacker approximation; full tactical search still handles checks, threats and sacrifices.
 
-Search reuses the game result already computed for an immutable position when evaluating it, avoiding duplicate rule/legality scans. Optional subsystem profiling and a warmed fixed-position comparison command are documented in [the test README](src/test/README.md#opt-in-search-profiling). Profiling is disabled during normal play; these comparisons measure implementation cost, not Elo.
+Search reuses the game result already computed for an immutable position when evaluating it, avoiding duplicate rule/legality scans. Optional subsystem profiling and a warmed fixed-position comparison command are documented in [the test README](src/test/README.md#opt-in-search-profiling). Profiling is disabled during normal play; these comparisons measure implementation cost, not Elo. The [tactical/endgame position pack](src/test/README.md#tactical-and-endgame-position-pack) separately records repeatable moves, scores, nodes and legal lines across 24 versioned positions; its fixed-work checks bypass opening-book play.
 
 ## Evaluation tuning
 

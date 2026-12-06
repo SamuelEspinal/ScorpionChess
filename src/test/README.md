@@ -39,6 +39,7 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 | TestPawnShield | Near/advanced/missing shelter, doubled pawns, blockers, open/semi-open files, enemy material fade, promotion cap, edge/colour symmetry, active kings, score/report agreement and terminal overrides |
 | TestKingSafety | Fixed piece-pressure weights, king exclusion, blocker handling, knight jumps, pawn diagonals, edge/colour symmetry, geometric pinned attacks and capped promoted-piece stress pressure |
 | TestKingPosition | Material phase endpoints/weights, opening shelter and endgame activity, gradual blending, all-square colour reflection at three phases, promotion clamping and displayed/evaluated component agreement |
+| engine.Player.ai.TestPositionBenchmark | 24 versioned tactical/endgame/terminal/quiet positions, repeated deterministic searches and PV replay; corpus provenance/target legality, promotion rationale, incomplete-horizon rejection and report output |
 | engine.Player.ai.TestIterativeSearch | Active gameplay search: completed-iteration preservation, node fallback, fake-clock timeout, interruption, poisoned captures for both colours, mate/PV legality, terminal roots, limit validation and four independent unpruned tactical-oracle comparisons |
 | engine.Player.ai.TestTranspositionTable | Bounded/colliding buckets, mate normalization, exact/lower/upper bound gates, depth/history guards, first-move/castling flags, snapshot/underpromotion rebinding, cache-on/off equality, draw/repetition contexts and a reproducible node-count comparison |
 | engine.Player.ai.TestQuietMoveOrdering | Killer slot replacement/deduplication, side/snapshot handling, bounded depth-weighted history, capture/promotion exclusion, sorting hierarchy, search resets and five history-on/off score/node/PV comparisons |
@@ -52,7 +53,21 @@ On Linux/macOS use `sh ./mvnw test`. Add `--offline` when the wrapper distributi
 
 `testsupport.ChessFixtures` loads explicit valid FEN movement fixtures independently of the production FEN codec. It intentionally ignores clocks; `TestFenUtilities` exercises the production parser and stored counters directly.
 
-Latest clean verification passes 832 Surefire checks plus three packaged-application integration checks (835 total), zero failures/errors/skips. Source validation covers all 104 PGNs; active-book tests additionally cover position lookup, promotion, preferences/caps, search fallback and controller/menu lifecycle. These establish legal integration, not move quality or playing strength. Evaluation baselines are unchanged. Full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+Latest clean verification passes 861 Surefire checks plus three packaged-application integration checks (864 total), zero failures/errors/skips. Source validation covers all 104 PGNs; active-book tests additionally cover position lookup, promotion, preferences/caps, search fallback and controller/menu lifecycle. These establish legal integration, not move quality or playing strength. PositionBenchmark adds 29 checks over 24 versioned positions; evaluation baselines are unchanged. Full results are recorded in [PROGRESS.md](../../docs/PROGRESS.md). Run `.\mvnw.cmd "-DargLine=-Djava.awt.headless=true" clean verify` to include packaging checks. `test` alone does not build or launch the JAR.
+
+## Tactical and endgame position pack
+
+The test-only [position corpus](resources/benchmarks/positions.tsv) has 12 locally constructed tasks plus their colour/rank reflections (24 rows). [Its guide](resources/benchmarks/README.txt) documents provenance, individual objectives, depth/node limits and comparison rules. Twenty rows check explicit tactical/endgame/terminal objectives; four quiet-ending rows observe choices without asserting optimal play. Promotion checks distinguish immediate shallow promotion from valid deeper king-first routes.
+
+`TestPositionBenchmark` runs every row twice with fixed depths (1–4), a 200000-node cap and a frozen deadline clock, then checks legal PV replay and repeated move/score/node/cache results. Timing is measured separately and never gates CI. The report is `target/position-benchmark-regression.txt`; budget exhaustion never counts as solving a task. Opening-book play and desktop SearchConfig are bypassed.
+
+After compiling tests and packaging, run a labeled report in Windows PowerShell:
+
+~~~powershell
+& (Join-Path $env:JAVA_HOME 'bin/java.exe') "-Djava.awt.headless=true" -cp "target/test-classes;target/ScorpionChess-1.0-SNAPSHOT.jar" engine.Player.ai.PositionBenchmark current
+~~~
+
+On Linux/macOS use `java` and a colon classpath separator. Reports go to `target/position-benchmark-<label>.txt` and include FEN, limits, expectations, completion status, moves, White-positive scores, nodes, cache counters, elapsed time and PV. Use separate labels with identical data/limits when comparing versions; valid evaluation/ordering changes can alter scores, moves and nodes. A failed objective exits nonzero after saving its report. These synthetic tasks are regression/comparison evidence, not an Elo estimate or a replacement for matches. CI artifact upload includes these reports; hosted execution remains a separate verification step. The older warmed profiler below remains separate.
 
 ## Opt-in search profiling
 

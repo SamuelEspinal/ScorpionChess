@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: opening-book gameplay integration implemented and verified; roadmap item 1 is complete. Next is benchmark expansion (item 2); bishop pair remains completed item 3. Commit/push each finished step before reporting back.
+Current focus: benchmark expansion (item 2) implemented and verified; opening book (1) and bishop pair (3) are also complete. Next is pawn-safe mobility (item 4). Commit/push each finished step before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -13,7 +13,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | # | Change | Status |
 | --- | --- | --- |
 | 1 | Position-based opening book and curated repertoire | Implemented / verified: position lookup, configuration, lifecycle/menu and packaged checks |
-| 2 | Expand tactical/endgame benchmark positions | Pending |
+| 2 | Expand tactical/endgame benchmark positions | Implemented / verified: 24 versioned positions and deterministic comparison reports |
 | 3 | Correct bishop-pair detection | Implemented / verified, 591 total checks |
 | 4 | Add pawn-safe mobility | Pending |
 | 5 | Connected-rook evaluation | Pending |
@@ -37,6 +37,16 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Tactical/endgame benchmark expansion (December 6): added test-only PositionBenchmark, a versioned UTF-8 TSV corpus and provenance/objective guide. Twelve original synthetic shapes plus colour/rank reflections give 24 rows: immediate mate, undefended queen capture, poisoned capture, checking knight fork, queen promotion, rook underpromotion, en passant, root stalemate/checkmate/75-move draw, quiet pawn race and opposition. Three shapes expand existing local search/profile fixtures into the shared pack; no external puzzle data or best moves were copied. Reviewed Arasan's best-move/avoid-move methodology (https://arasanchess.org/testsuite.shtml). Twenty rows have explicit task/terminal assertions; four quiet-ending rows record legal completed searches without strategic optimality claims.
+
+PositionBenchmark bypasses the opening book and desktop SearchConfig, uses fresh IterativeSearch instances with a frozen deadline clock, and applies versioned depth 1..4 / 200000-node limits. Elapsed wall time is measured externally and never gates CI. Reports contain FEN, requested limits, expectation/move lists, completion status, selected move, White-positive score, nodes, cache counters, elapsed time and legally rebound PV. Incomplete horizons never count as solved tasks. CLI labels are constrained and reports are retained before a failing exit. The older warmed SearchBenchmark remains the separate timing/profiling helper.
+
+TestPositionBenchmark adds 29 checks: each row runs twice for repeated move/score/node/cache/stop/PV results, plus catalog/colour/legality coverage, independent stalemate rationale for underpromotion, real report/label checks, invalid input and incomplete-budget rejection. Initial overly narrow depth-two promotion assertions failed because valid king-first continuations can score higher; corrected the task to immediate promotion at depth one, separately accepting deeper continuations that avoid stalemating queen promotion. This was a fixture expectation correction, not a reproduced engine defect, and no production engine behavior or weights changed.
+
+Verification: clean offline headless Maven verify passed 861 Surefire + 3 packaged checks (864 total), zero failures/errors/skips; log target/position-benchmark-verification.log. Independently ran the CLI with label current: all 24 rows passed their stated checks, including the four observation-only rows; report target/position-benchmark-current.txt. Mate/fork/capture/promotion/en-passant objectives pass for both colours. Equal-depth colour reflections need not have equal node counts or identical reflected PVs because move ordering/ties can differ. No Elo, general strength or solved opposition classification follows from these tests. Native GUI/hosted CI remain untested; match runner and calibration remain deferred/gated.
+
+Updated README/test guide, local architecture and roadmap; CI report upload now includes position-benchmark reports (configuration reviewed, hosted execution unverified). Item 2 meets its acceptance criterion (sourced/objective fixtures and repeatable limits/results without speed assertions). Item 4 (pawn-safe mobility) is next, not implemented here. Preserve user's local SearchConfig edits outside the commit; supporting AI documents remain excluded except progress. Commit/push this increment on feat/ai-improvements.
 
 Opening-book gameplay integration (December 6): implemented OpeningBook's immutable position index and ComputerPlayer's book-first/search-fallback adapter. Identity uses existing PositionKey (placement, turn, castling rights, effective legal en passant); clocks remain outside identity but fullmove/turn determine actual book ply. Descriptors retain promotion type, never source Board references, and every choice is rebound/validated against the current snapshot. Source edges are deduplicated before selection. Transpositions, all promotion types, pawn first-move legality, terminal positions and per-line/profile/global caps have focused checks. Profile ceilings clamp longer source rows rather than invalidating them.
 

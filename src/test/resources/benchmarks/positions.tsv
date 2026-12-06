@@ -1,0 +1,27 @@
+# ScorpionChess locally constructed positions, v1. No imported puzzle corpus or engine-generated best moves.
+# Reflection swaps colours and ranks; budgets and expectations are identical. See benchmarks/README.txt.
+id	category	fen	depth	nodes	expectation	moves	detail	source
+mate-one	tactic	k7/8/1QK5/8/8/8/8/8 w - - 0 1	2	200000	MATE	-	Find immediate mate instead of a slower material move.	ScorpionChess original synthetic fixture
+mate-one-reflected	tactic	8/8/8/8/8/1qk5/8/K7 b - - 0 1	2	200000	MATE	-	Find immediate mate instead of a slower material move.	ScorpionChess original synthetic fixture; colour/rank reflection
+hanging-queen	tactic	6k1/8/8/3q4/8/8/8/3R2K1 w - - 0 1	2	200000	BEST	d1d5	Capture the undefended queen with the rook.	ScorpionChess original synthetic fixture
+hanging-queen-reflected	tactic	3r2k1/8/8/8/3Q4/8/8/6K1 b - - 0 1	2	200000	BEST	d8d4	Capture the undefended queen with the rook.	ScorpionChess original synthetic fixture; colour/rank reflection
+poisoned-pawn	tactic	3r2k1/8/8/3p4/8/8/8/3Q2K1 w - - 0 1	1	200000	AVOID	d1d5	Qxd5 loses the queen to Rxd5; tactical leaf must see the recapture.	ScorpionChess original synthetic fixture
+poisoned-pawn-reflected	tactic	3q2k1/8/8/8/3P4/8/8/3R2K1 b - - 0 1	1	200000	AVOID	d8d4	Qxd5 loses the queen to Rxd5; tactical leaf must see the recapture.	ScorpionChess original synthetic fixture; colour/rank reflection
+knight-fork	tactic	8/8/5k2/8/5q2/2N5/8/6K1 w - - 0 1	3	200000	BEST	c3d5	Nd5+ forks the king on f6 and queen on f4.	ScorpionChess original synthetic fixture
+knight-fork-reflected	tactic	6k1/8/2n5/5Q2/8/5K2/8/8 b - - 0 1	3	200000	BEST	c6d4	Nd5+ forks the king on f6 and queen on f4.	ScorpionChess original synthetic fixture; colour/rank reflection
+queen-promotion	ending	7k/P7/8/8/8/8/8/7K w - - 0 1	1	200000	BEST	a7a8q	At depth one, prefer immediate queen promotion; deeper king-first wins are not ruled out.	ScorpionChess original synthetic fixture
+queen-promotion-reflected	ending	7k/8/8/8/8/8/p7/7K b - - 0 1	1	200000	BEST	a2a1q	At depth one, prefer immediate queen promotion; deeper king-first wins are not ruled out.	ScorpionChess original synthetic fixture; colour/rank reflection
+rook-underpromotion	ending	8/k1P5/2K5/8/8/8/8/8 w - - 0 1	1	200000	BEST	c7c8r	At depth one, choose rook promotion over stalemating queen promotion; king-first wins at deeper horizons are valid.	ScorpionChess original synthetic fixture
+rook-underpromotion-reflected	ending	8/8/8/8/8/2k5/K1p5/8 b - - 0 1	1	200000	BEST	c2c1r	At depth one, choose rook promotion over stalemating queen promotion; king-first wins at deeper horizons are valid.	ScorpionChess original synthetic fixture; colour/rank reflection
+en-passant	ending	6k1/8/8/3pP3/8/8/8/6K1 w - d6 0 1	3	200000	BEST	e5d6	En passant removes the only enemy pawn and creates an advanced passer.	ScorpionChess original synthetic fixture
+en-passant-reflected	ending	6k1/8/8/8/3Pp3/8/8/6K1 b - d3 0 1	3	200000	BEST	e4d3	En passant removes the only enemy pawn and creates an advanced passer.	ScorpionChess original synthetic fixture; colour/rank reflection
+stalemate	terminal	k7/2Q5/2K5/8/8/8/8/8 b - - 0 1	2	200000	TERMINAL	-	STALEMATE	ScorpionChess original synthetic fixture
+stalemate-reflected	terminal	8/8/8/8/8/2k5/2q5/K7 w - - 0 1	2	200000	TERMINAL	-	STALEMATE	ScorpionChess original synthetic fixture; colour/rank reflection
+checkmate	terminal	k7/1Q6/2K5/8/8/8/8/8 b - - 0 1	2	200000	TERMINAL	-	CHECKMATE	ScorpionChess original synthetic fixture
+checkmate-reflected	terminal	8/8/8/8/8/2k5/1q6/K7 w - - 0 1	2	200000	TERMINAL	-	CHECKMATE	ScorpionChess original synthetic fixture; colour/rank reflection
+seventy-five	terminal	6k1/8/8/8/8/8/P7/6K1 w - - 150 76	2	200000	TERMINAL	-	SEVENTY_FIVE_MOVE	ScorpionChess original synthetic fixture
+seventy-five-reflected	terminal	6k1/p7/8/8/8/8/8/6K1 b - - 150 76	2	200000	TERMINAL	-	SEVENTY_FIVE_MOVE	ScorpionChess original synthetic fixture; colour/rank reflection
+pawn-race	quiet	6k1/pp6/8/8/8/8/PP6/6K1 w - - 0 1	4	200000	OBSERVE	-	Track quiet king/pawn choices; no tablebase or unique-best-move claim.	ScorpionChess original synthetic fixture
+pawn-race-reflected	quiet	6k1/pp6/8/8/8/8/PP6/6K1 b - - 0 1	4	200000	OBSERVE	-	Track quiet king/pawn choices; no tablebase or unique-best-move claim.	ScorpionChess original synthetic fixture; colour/rank reflection
+opposition	quiet	8/8/4k3/8/4K3/4P3/8/8 w - - 0 1	4	200000	OBSERVE	-	Track king activity and opposition; finite search is not a solved ending.	ScorpionChess original synthetic fixture
+opposition-reflected	quiet	8/8/4p3/4k3/8/4K3/8/8 b - - 0 1	4	200000	OBSERVE	-	Track king activity and opposition; finite search is not a solved ending.	ScorpionChess original synthetic fixture; colour/rank reflection
