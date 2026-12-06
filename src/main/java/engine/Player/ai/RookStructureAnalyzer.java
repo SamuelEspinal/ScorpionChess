@@ -5,7 +5,7 @@ import engine.board.Board;
 import engine.pieces.Piece;
 import static engine.config.EvaluationConfig.Rooks.*;
 
-/** Pawn-defined files and purposeful seventh-rank occupation, scored once per rook. */
+/** Pawn-defined files/seventh rank per rook, plus unobstructed friendly rook pairs counted once. */
 public final class RookStructureAnalyzer {
     private RookStructureAnalyzer() {}
 
@@ -28,7 +28,28 @@ public final class RookStructureAnalyzer {
                 score += SEVENTH_RANK_BONUS;
             }
         }
-        return score;
+        return score + connectedPairs(player) * CONNECTED_PAIR_BONUS;
+    }
+
+    static int connectedPairs(Player player) {
+        int pairs = 0;
+        for (Piece rook : player.getActivePieces()) {
+            if (rook.getPieceType() != Piece.PieceType.ROOK) continue;
+            // Right/down only: every undirected pair is visited once. The first occupied square ends a ray.
+            if (hasConnectedRook(player, rook, 0, 1)) pairs++;
+            if (hasConnectedRook(player, rook, 1, 0)) pairs++;
+        }
+        return pairs;
+    }
+
+    private static boolean hasConnectedRook(Player player, Piece rook, int rowStep, int fileStep) {
+        int row = rook.getPiecePosition() / 8 + rowStep, file = rook.getPiecePosition() % 8 + fileStep;
+        for (; row < 8 && file < 8; row += rowStep, file += fileStep) {
+            Piece piece = player.getCurrentBoard().getPiece(row * 8 + file);
+            if (piece == null) continue;
+            return piece.getPieceAlliance() == player.getAlliance() && piece.getPieceType() == Piece.PieceType.ROOK;
+        }
+        return false;
     }
 
     private static boolean hasPawnTarget(Player player, Piece rook) {

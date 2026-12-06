@@ -55,15 +55,15 @@ class TestRookStructure {
                 new Bishop(Alliance.BLACK, square("d6")))));
     }
 
-    @Test void doubledRooksReceiveOneFileBonusEachWithoutAConnectionBonus() {
+    @Test void doubledRooksReceiveFileBonusesPlusOneUnblockedConnection() {
         Rook first = rook(Alliance.WHITE, "d1"), second = rook(Alliance.WHITE, "d3");
-        assertEquals(40, white(board(first, second)));
-        assertEquals(20, white(board(first, second, pawn(Alliance.BLACK, "d7"))));
+        assertEquals(50, white(board(first, second)));
+        assertEquals(30, white(board(first, second, pawn(Alliance.BLACK, "d7"))));
         assertEquals(40, white(board(first, second, new Knight(Alliance.WHITE, square("d2")))));
     }
 
     @Test void additionalPromotedRooksAreScoredIndividually() {
-        assertEquals(60, white(board(rook(Alliance.WHITE, "d1"), rook(Alliance.WHITE, "d3"), rook(Alliance.WHITE, "d5"))));
+        assertEquals(80, white(board(rook(Alliance.WHITE, "d1"), rook(Alliance.WHITE, "d3"), rook(Alliance.WHITE, "d5"))));
     }
 
     @Test void opposingRooksOnTheSameFileUseTheirOwnPawnPerspective() {
@@ -126,7 +126,7 @@ class TestRookStructure {
         assertEquals(20, details.white().rookActivity());
         assertEquals(0, details.black().rookActivity());
         assertEquals(details.heuristicScore(), details.score());
-        assertTrue(evaluator.evaluationDetails(board, 0).contains("Rook activity (files/seventh rank): 20"));
+        assertTrue(evaluator.evaluationDetails(board, 0).contains("Rook activity (files/seventh rank/connections): 20"));
         assertEquals(before, FenUtilities.createFENFromGame(board));
     }
 

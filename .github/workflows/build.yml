@@ -45,4 +45,5 @@ jobs:
             target/surefire-reports/
             target/failsafe-reports/
             target/position-benchmark-*.txt
+            target/connected-rooks-evaluation.txt
           if-no-files-found: ignore

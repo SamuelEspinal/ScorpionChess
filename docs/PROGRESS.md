@@ -2,7 +2,7 @@
 
 Last updated: December 6, 2026.
 
-Current focus: pawn-safe mobility (item 4) implemented and verified; items 1–4 are complete. Next is connected-rook evaluation (item 5). Commit/push each finished step before reporting back.
+Current focus: connected-rook evaluation (item 5) implemented and verified; items 1–5 are complete. Next is protected passed pawns (item 6). Commit/push each finished step before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
@@ -16,7 +16,7 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 | 2 | Expand tactical/endgame benchmark positions | Implemented / verified: 24 versioned positions and deterministic comparison reports |
 | 3 | Correct bishop-pair detection | Implemented / verified, 591 total checks |
 | 4 | Add pawn-safe mobility | Implemented / verified: geometry/capture/symmetry tests, benchmark comparison and cost report |
-| 5 | Connected-rook evaluation | Pending |
+| 5 | Connected-rook evaluation | Implemented / verified: visible unordered pairs, blockers, promotions, undo and component/corpus reports |
 | 6 | Protected passed pawns | Pending |
 | 7 | King distance around passed pawns | Pending |
 | 8 | Passed-pawn path control | Pending |
@@ -37,6 +37,16 @@ User adopted the original 20-item list on December 6, 2026. A later requested op
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Connected-rook evaluation (December 6): RookStructureAnalyzer adds EvaluationConfig.Rooks.CONNECTED_PAIR_BONUS = 10 per unordered friendly rook pair sharing an unobstructed rank/file. From each rook, right/down rays stop at the first occupied square, counting the pair only if that square contains a friendly rook. Scanning only these canonical directions prevents counting each direction twice; a middle rook blocks the outer pair, so three collinear rooks form two connections. Any intervening piece blocks the outer pair. Promoted rooks qualify; pinned rooks remain geometrically connected. This is a structural preference, not a legal-recapture guarantee. No move legality, snapshots, terminal policy, search pruning or commented-out coordination/trade/vulnerability terms changed.
+
+The new contribution stacks with existing open/semi-open files and purposeful seventh-rank terms, in the existing rookActivity breakdown. Evaluate Board now labels connections explicitly. All numerical weights remain centralized in EvaluationConfig; +10 is an initial design choice, not a source-prescribed or calibrated optimum. Reviewed CPW Rook and Rook on Open File (https://chessprogramming.org/Rook, https://chessprogramming.org/Rook_on_Open_File); the latter discusses optional doubled-rook bonuses. Our rank/file visibility condition and pair weight are explicit project policy. Existing seventh-rank conditions remain intact.
+
+Verification: clean offline headless Maven verify passed 887 Surefire + 3 packaged checks (890 total), zero failures/errors/skips. Log target/connected-rooks-verification.log. New TestConnectedRooks has 17 checks: 1891 unordered two-rook placements against an independent occupancy oracle, both-colour rank/file/edge cases, blockers of every piece type/colour, triples/corners/four-rook arrangements, pinned rooks, open/semi-open/closed and seventh stacking, real rook promotion, move/undo exact snapshot restoration, turn/colour diagnostics and terminal draws. Existing TestRookStructure's intended doubled/promoted totals now include 1/2 connection bonuses; fixed evaluation baselines and all search/session/controller/book regressions pass. No unrelated expected totals were rewritten.
+
+Measured component effect: target/connected-rooks-evaluation.txt records raw rook activity 40 -> 50 for a visible open-file pair in White/Black and either-turn fixtures; independent assertions cover blocked pairs (no connection) and file/seventh stacking. target/connected-rooks-position-comparison.txt compares the saved pre-change 6e6685d report with the same corpus/limits after this change: all 24 rows retain moves, scores, nodes, PVs and pass status. These shallow positions have no effective multi-rook connection difference, so focused component regressions establish the new behavior; the corpus result is regression evidence, not strength evidence. No Elo, match or native-GUI/hosted-CI claim is made.
+
+Updated README, test guide, local architecture and roadmap; CI artifacts include the component report (configuration reviewed, hosted run unverified). Item 5 meets its acceptance criteria; protected passed pawns (6) remain next/unimplemented. User's local SearchConfig edits remain outside the commit. Supporting AI docs remain excluded except progress. Commit/push this step on feat/ai-improvements.
 
 Pawn-safe mobility (December 6): MobilityAnalyzer now excludes enemy-pawn-controlled destinations before awarding existing N/B/R/Q weights (4/4/2/1). EvaluationConfig.Mobility.EXCLUDE_ENEMY_PAWN_ATTACKS centralizes the policy, enabled by default; no new numeric weights or unrelated evaluation terms changed. The filter checks the two possible diagonal pawn origins with row/file bounds, without child Boards or attack-map allocation. It includes geometric control by pinned pawns, empty squares and pawn-defended captures; a captured pawn does not attack its own square. Friendly pawns, forward pawn pushes and non-pawn attacks do not trigger it. Existing own-king safety remains mandatory. This changes evaluation only; legal moves/captures/sacrifices remain searchable. Evaluate Board labels the policy on/off. Reference reviewed: CPW Mobility / Safe Mobility (https://chessprogramming.org/Mobility); pawn filtering is an approximation, not full destination safety or a demonstrated Elo gain.
 

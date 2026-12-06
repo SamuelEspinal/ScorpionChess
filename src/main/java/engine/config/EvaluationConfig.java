@@ -51,13 +51,15 @@ public final class EvaluationConfig {
         public static int endgame(int relativeRank) { return ENDGAME[relativeRank]; }
     }
 
-    // ROOK ACTIVITY: per rook; open and semi-open are exclusive, seventh rank is additive.
+    // ROOK ACTIVITY: per rook except connections; file, seventh-rank and connected-pair terms are additive.
     public static final class Rooks {
         private Rooks() {}
         public static final int OPEN_FILE_BONUS = 20; // No pawns of either colour anywhere on the file.
         public static final int SEMI_OPEN_FILE_BONUS = 10; // No friendly pawns; at least one enemy pawn.
         // White rank 7 / Black rank 2, with enemy king on its back rank OR an unblocked pawn target along the rank.
         public static final int SEVENTH_RANK_BONUS = 15;
+        // Per unordered friendly rook pair on an unobstructed rank/file, including promoted/pinned rooks.
+        public static final int CONNECTED_PAIR_BONUS = 10;
     }
 
     // KING PRESSURE: per enemy attack into the king's 3x3 zone; pinned pieces still exert pressure.

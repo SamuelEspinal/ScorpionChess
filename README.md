@@ -89,7 +89,7 @@ Mobility scores king-safe knight/bishop/rook/queen destinations at 4/4/2/1 point
 
 King safety uses current placement, pawn shelter and enemy pressure. Castling itself grants no fixed evaluation bonus; the engine retains castling state and exact undo behavior.
 
-Rook activity awards +20 on open files or +10 on semi-open files (no friendly pawns). White's seventh rank / Black's second rank adds +15 when the enemy king is on its back rank or an enemy pawn on that rank is reachable along an unobstructed horizontal line. Each rook is scored once per feature; weights live in `EvaluationConfig.Rooks`.
+Rook activity awards +20 on open files or +10 on semi-open files (no friendly pawns). White's seventh rank / Black's second rank adds +15 when the enemy king is on its back rank or an enemy pawn on that rank is reachable along an unobstructed horizontal line. Each rook is scored once per feature. An unobstructed friendly rook pair on a rank/file adds +10 once per pair; any intervening piece blocks it, so three collinear rooks have two adjacent connections. Promoted and pinned rooks count geometrically; this does not guarantee a legal recapture. Weights live in `EvaluationConfig.Rooks`, including `CONNECTED_PAIR_BONUS`.
 
 Passed pawns receive advancement bonuses that grow toward promotion and increase in endgames. Enemy pawns ahead on the same or adjacent files prevent the bonus; only the frontmost friendly pawn per file scores. Any immediate blocker reduces the bonus to 25 percent. Rank tables and the blocker percentage live in `EvaluationConfig.PassedPawns`, and Evaluate Board displays the term separately.
 

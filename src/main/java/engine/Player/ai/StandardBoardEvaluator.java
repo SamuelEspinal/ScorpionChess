@@ -92,7 +92,7 @@ public final class StandardBoardEvaluator
                 + "\nPawn structure: " + side.pawns()
                 + "\nKing safety (king-zone pressure): " + side.kingSafety()
                 + "\nPawn shield (opponent-phase scaled): " + side.pawnShield()
-                + "\nRook activity (files/seventh rank): " + side.rookActivity()
+                + "\nRook activity (files/seventh rank/connections): " + side.rookActivity()
                 + "\nPassed pawns (phase/blockade adjusted): " + side.passedPawns() + "\nTotal: " + side.total() + "\n";
     }
     @VisibleForTesting
