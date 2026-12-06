@@ -15,6 +15,10 @@ public final class UciEngine implements AutoCloseable {
     private final Executor executor;
     private final ExecutorService ownedWorker;
     private final Searcher search;
+    private final ComputerPlayer.BookSource books;
+    private final Random random = engine.config.OpeningBookConfig.RANDOM_SEED == 0 ? new Random()
+            : new Random(engine.config.OpeningBookConfig.RANDOM_SEED);
+    private boolean ownBook, bookVariety = engine.config.OpeningBookConfig.WEIGHTED_VARIETY;
     private Board board = Board.createStandardBoard();
     private Job active;
     private boolean closed;
@@ -24,13 +28,18 @@ public final class UciEngine implements AutoCloseable {
             Thread thread = new Thread(task, "ScorpionChess-UCI-search");
             thread.setDaemon(true);
             return thread;
-        }), (board, limits, control) -> new IterativeSearch().search(board, limits, control), true);
+        }), (board, limits, control) -> new IterativeSearch().search(board, limits, control), true, OpeningBook::bundled);
     }
-    UciEngine(Consumer<String> output, Executor executor, Searcher search) { this(output, executor, search, false); }
-    private UciEngine(Consumer<String> output, Executor executor, Searcher search, boolean owned) {
+    UciEngine(Consumer<String> output, Executor executor, Searcher search) { this(output, executor, search, false, null); }
+    UciEngine(Consumer<String> output, Executor executor, Searcher search, ComputerPlayer.BookSource books) {
+        this(output, executor, search, false, books);
+    }
+    private UciEngine(Consumer<String> output, Executor executor, Searcher search, boolean owned, ComputerPlayer.BookSource books) {
         this.output = output;
         this.executor = executor;
         this.search = search;
+        this.books = books;
+        ownBook = books != null && engine.config.OpeningBookConfig.ENABLED;
         ownedWorker = owned ? (ExecutorService) executor : null;
     }
 
@@ -47,7 +56,13 @@ public final class UciEngine implements AutoCloseable {
         String[] words = line.strip().split("\\s+");
         try {
             switch (words[0].toLowerCase(Locale.ROOT)) {
-                case "uci" -> { emit("id name ScorpionChess"); emit("id author ScorpionChess contributors"); emit("uciok"); }
+                case "uci" -> {
+                    emit("id name ScorpionChess"); emit("id author ScorpionChess contributors");
+                    emit("option name OwnBook type check default true");
+                    emit("option name BookVariety type check default " + engine.config.OpeningBookConfig.WEIGHTED_VARIETY);
+                    emit("uciok");
+                }
+                case "setoption" -> option(words);
                 case "isready" -> emit("readyok");
                 case "position" -> { Board replacement = position(words); revoke(); board = replacement; }
                 case "ucinewgame" -> { revoke(); board = Board.createStandardBoard(); }
@@ -58,6 +73,16 @@ public final class UciEngine implements AutoCloseable {
             }
         } catch (IllegalArgumentException | ArithmeticException error) { emit("info string rejected command: " + error.getMessage().replaceAll("[\\r\\n]", " ")); }
         return !closed;
+    }
+
+    private void option(String[] words) {
+        if (words.length != 5 || !words[1].equals("name") || !words[3].equals("value")) return;
+        String name = words[2];
+        if (!name.equalsIgnoreCase("OwnBook") && !name.equalsIgnoreCase("BookVariety")) return;
+        if (!words[4].equals("true") && !words[4].equals("false")) throw new IllegalArgumentException("Expected true or false");
+        revoke();
+        if (name.equalsIgnoreCase("OwnBook")) ownBook = Boolean.parseBoolean(words[4]);
+        else bookVariety = Boolean.parseBoolean(words[4]);
     }
 
     private Board position(String[] words) {
@@ -129,9 +154,12 @@ public final class UciEngine implements AutoCloseable {
         final Board root;
         final Request request;
         final SearchControl control;
+        final boolean useBook, variety;
         Job(Board root, Request request) {
             this.root = root;
             this.request = request;
+            useBook = ownBook && !request.waitForStop();
+            variety = bookVariety;
             control = new SearchControl(result -> publish(this, result), request.roots());
         }
     }
@@ -144,7 +172,8 @@ public final class UciEngine implements AutoCloseable {
     private void work(Job job) {
         synchronized (this) { if (closed || active != job) return; }
         try {
-            SearchResult result = search.search(job.root, job.request.limits(), job.control);
+            SearchResult result = book(job);
+            if (result == null) result = search.search(job.root, job.request.limits(), job.control);
             if (job.request.waitForStop()) job.control.awaitStop();
             synchronized (this) {
                 if (closed || active != job) return;
@@ -169,6 +198,24 @@ public final class UciEngine implements AutoCloseable {
                     active = null;
                 }
             }
+        }
+    }
+    private SearchResult book(Job job) {
+        if (!job.useBook || books == null || job.control.isStopped()) return null;
+        try {
+            var options = new OpeningBook.Options(true, engine.config.OpeningBookConfig.MAX_BOOK_PLIES,
+                    engine.config.OpeningBookConfig.INCLUDE_SHARP_LINES, job.variety);
+            var choice = books.load().choose(job.root, options, random);
+            if (choice.isEmpty() || !controlRootAllows(choice.get().move(), job) || job.control.isStopped()) return null;
+            synchronized (this) {
+                if (closed || active != job) return null;
+                emit("info string book " + choice.get().label().replaceAll("[\\r\\n]", " "));
+            }
+            return new SearchResult(choice.get().move(), null, 0, 0, 0, List.of(choice.get().move()),
+                    SearchResult.StopReason.BOOK, 0, 0, 0);
+        } catch (IOException error) {
+            synchronized (this) { if (!closed && active == job) emit("info string book unavailable; searching"); }
+            return null;
         }
     }
     private Move fallback(Job job) {

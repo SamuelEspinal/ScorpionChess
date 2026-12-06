@@ -59,7 +59,7 @@ public class PackagedApplicationIT {
     private static String readUntil(BufferedReader output, ExecutorService worker, String prefix) throws Exception {
         return worker.submit(() -> {
             for (String line; (line = output.readLine()) != null;) {
-                assertTrue(line.startsWith("id ") || line.startsWith("info ") || line.equals("uciok")
+                assertTrue(line.startsWith("id ") || line.startsWith("option ") || line.startsWith("info ") || line.equals("uciok")
                         || line.equals("readyok") || line.startsWith("bestmove "), "Unexpected protocol output: " + line);
                 if (prefix.equals("readyok")) assertFalse(line.startsWith("bestmove "), "Infinite search must wait for stop");
                 if (line.startsWith(prefix)) return line;

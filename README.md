@@ -141,6 +141,8 @@ Clock-aware callers can use `TimeManagement.allocate` for soft/hard budgets from
 
 ## Headless UCI mode
 
+UCI now shares the desktop repertoire. `setoption name OwnBook value false` disables it for matches/analysis; `setoption name BookVariety value false` chooses the highest-weight continuation deterministically. Infinite analysis always searches. Book choices are labeled with `info string book` and do not invent an evaluation score. Missing/out-of-book/restricted positions fall back to search. See tools/ai/README.md for offline reports and bridge preparation.
+
 Launch the packaged engine for a chess GUI, bot bridge or match tool with Java 17+:
 
 ```sh
