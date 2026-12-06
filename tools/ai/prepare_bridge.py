@@ -26,7 +26,8 @@ def configure(config, jar, java, records, rated=False, null_move=False, lmr=Fals
     config['pgn_file_grouping'] = 'game'
     config['quit_after_all_games_finish'] = True
     config['move_overhead'] = 2000
-    config['challenge'].update(concurrency=1, variants=['standard'], modes=['rated'] if rated else ['casual'],
+    config['challenge'].update(concurrency=1, variants=['standard'], modes=['casual', 'rated'] if rated else ['casual'],
+                               only_bot=False, accept_bot=True, preference='human',
                                min_base=300, min_increment=3, time_controls=['blitz', 'rapid', 'classical'])
     config.setdefault('matchmaking', {}).update(allow_matchmaking=rated, allow_during_games=False,
         challenge_variant='standard', challenge_mode='rated' if rated else 'casual',
@@ -54,9 +55,13 @@ def main():
     destination = bridge / 'scorpion.yml'
     destination.write_text(yaml.safe_dump(config, sort_keys=False), encoding='utf-8')
     bridge_revision = subprocess.check_output(['git', '-C', str(bridge), 'rev-parse', 'HEAD'], text=True).strip()
+    repo = Path(__file__).resolve().parents[2]
+    source_commit = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
+    dirty = subprocess.check_output(['git', '-C', str(repo), 'diff', '--name-only'], text=True).splitlines()
     manifest = dict(jar=str(jar), sha256=hashlib.sha256(jar.read_bytes()).hexdigest(), bridge_revision=bridge_revision,
                     config=str(destination), config_sha256=hashlib.sha256(destination.read_bytes()).hexdigest(),
-                    rated=args.rated, external_engine_assistance=False, uci_options=config['engine']['uci_options'])
+                    rated=args.rated, external_engine_assistance=False, uci_options=config['engine']['uci_options'],
+                    source_commit=source_commit, source_dirty_paths=dirty)
     (records / 'launch-manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     print(f'Prepared {destination}; no connection made. Game data: {records}')
 

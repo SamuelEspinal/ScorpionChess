@@ -1,4 +1,4 @@
-param([string]$Bridge = 'D:\Coding Folder\lichess-bot', [switch]$Upgrade)
+param([string]$Bridge = 'D:\Coding Folder\lichess-bot', [string]$Username = 'ScorpionChessBOT', [switch]$Upgrade, [switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
 if (-not $env:LICHESS_BOT_TOKEN) {
     $env:LICHESS_BOT_TOKEN = [Environment]::GetEnvironmentVariable('LICHESS_BOT_TOKEN', 'User')
@@ -18,6 +18,18 @@ if ($Upgrade) { Write-Host 'The -Upgrade flag permanently converts the token acc
 $logPath = Join-Path $Bridge ('scorpion-data/session-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
 $launchArguments = @('lichess-bot.py', '--config', $configPath, '--logfile', $logPath)
 if ($Upgrade) { $launchArguments += '-u' }
+$trackerPath = Join-Path $PSScriptRoot 'ratings.py'
+$pythonPath = Join-Path $Bridge 'venv/Scripts/python.exe'
+$ratingPath = Join-Path $Bridge 'scorpion-data'
+$accountArguments = @('--username', $Username)
+if ($Upgrade -or $CheckOnly) { $accountArguments += '--allow-upgrade' }
+& $pythonPath (Join-Path $PSScriptRoot 'verify_account.py') @accountArguments
+if ($LASTEXITCODE -ne 0) { throw 'Account preflight failed; bridge was not launched.' }
+if ($CheckOnly) { Write-Host 'Launch preflight passed. No account conversion or games started.'; return }
 Push-Location $Bridge
-try { & '.\venv\Scripts\python.exe' @launchArguments }
+try {
+    & $pythonPath $trackerPath --username $Username --manifest $manifestPath --output $ratingPath --run $pythonPath @launchArguments
+    $bridgeExitCode = $LASTEXITCODE
+}
 finally { Pop-Location }
+exit $bridgeExitCode
