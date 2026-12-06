@@ -1,2 +1,2 @@
-python-chess==1.999
-PyYAML==6.0.3
+chess==1.11.2
+PyYAML==6.0.4

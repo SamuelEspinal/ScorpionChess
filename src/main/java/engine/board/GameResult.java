@@ -25,6 +25,13 @@ public record GameResult(Reason reason, Alliance winner) {
     public String pgnToken() { return !isTerminal() ? "*" : winner == null ? "1/2-1/2" : winner.isWhite() ? "1-0" : "0-1"; }
 
     public static GameResult forBoard(Board board) {
+        return adjudicate(board, true);
+    }
+
+    /** Hypothetical null-search domain only: retain mate/stalemate/material, exclude synthetic draw history. */
+    public static GameResult forSearchWithoutHistory(Board board) { return adjudicate(board, false); }
+
+    private static GameResult adjudicate(Board board, boolean historyDraws) {
         boolean hasMove = board.currentPlayer().getLegalMoves().stream()
                 .anyMatch(m -> board.currentPlayer().makeMove(m).getMoveStatus().isDone());
         if (!hasMove) {
@@ -33,6 +40,7 @@ public record GameResult(Reason reason, Alliance winner) {
                     : new GameResult(Reason.STALEMATE, null);
         }
         if (insufficientMaterial(board)) return new GameResult(Reason.INSUFFICIENT_MATERIAL, null);
+        if (!historyDraws) return ongoing();
         if (board.getHalfMoveClock() >= 150) return new GameResult(Reason.SEVENTY_FIVE_MOVE, null);
         if (board.getHalfMoveClock() >= 16 && PositionKey.occurrences(board) >= 5) {
             return new GameResult(Reason.FIVEFOLD_REPETITION, null);

@@ -19,6 +19,7 @@ public final class UciEngine implements AutoCloseable {
     private final Random random = engine.config.OpeningBookConfig.RANDOM_SEED == 0 ? new Random()
             : new Random(engine.config.OpeningBookConfig.RANDOM_SEED);
     private boolean ownBook, bookVariety = engine.config.OpeningBookConfig.WEIGHTED_VARIETY;
+    private boolean nullMove = engine.config.SearchPolicyConfig.NULL_MOVE_ENABLED, lateReductions = engine.config.SearchPolicyConfig.LMR_ENABLED;
     private Board board = Board.createStandardBoard();
     private Job active;
     private boolean closed;
@@ -28,7 +29,7 @@ public final class UciEngine implements AutoCloseable {
             Thread thread = new Thread(task, "ScorpionChess-UCI-search");
             thread.setDaemon(true);
             return thread;
-        }), (board, limits, control) -> new IterativeSearch().search(board, limits, control), true, OpeningBook::bundled);
+        }), (board, limits, control) -> new IterativeSearch(control.options()).search(board, limits, control), true, OpeningBook::bundled);
     }
     UciEngine(Consumer<String> output, Executor executor, Searcher search) { this(output, executor, search, false, null); }
     UciEngine(Consumer<String> output, Executor executor, Searcher search, ComputerPlayer.BookSource books) {
@@ -58,8 +59,10 @@ public final class UciEngine implements AutoCloseable {
             switch (words[0].toLowerCase(Locale.ROOT)) {
                 case "uci" -> {
                     emit("id name ScorpionChess"); emit("id author ScorpionChess contributors");
-                    emit("option name OwnBook type check default true");
+                    emit("option name OwnBook type check default " + engine.config.OpeningBookConfig.ENABLED);
                     emit("option name BookVariety type check default " + engine.config.OpeningBookConfig.WEIGHTED_VARIETY);
+                    emit("option name UseNullMove type check default " + engine.config.SearchPolicyConfig.NULL_MOVE_ENABLED);
+                    emit("option name UseLMR type check default " + engine.config.SearchPolicyConfig.LMR_ENABLED);
                     emit("uciok");
                 }
                 case "setoption" -> option(words);
@@ -78,11 +81,13 @@ public final class UciEngine implements AutoCloseable {
     private void option(String[] words) {
         if (words.length != 5 || !words[1].equals("name") || !words[3].equals("value")) return;
         String name = words[2];
-        if (!name.equalsIgnoreCase("OwnBook") && !name.equalsIgnoreCase("BookVariety")) return;
+        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr").contains(name.toLowerCase(Locale.ROOT))) return;
         if (!words[4].equals("true") && !words[4].equals("false")) throw new IllegalArgumentException("Expected true or false");
         revoke();
         if (name.equalsIgnoreCase("OwnBook")) ownBook = Boolean.parseBoolean(words[4]);
-        else bookVariety = Boolean.parseBoolean(words[4]);
+        else if (name.equalsIgnoreCase("BookVariety")) bookVariety = Boolean.parseBoolean(words[4]);
+        else if (name.equalsIgnoreCase("UseNullMove")) nullMove = Boolean.parseBoolean(words[4]);
+        else lateReductions = Boolean.parseBoolean(words[4]);
     }
 
     private Board position(String[] words) {
@@ -160,7 +165,7 @@ public final class UciEngine implements AutoCloseable {
             this.request = request;
             useBook = ownBook && !request.waitForStop();
             variety = bookVariety;
-            control = new SearchControl(result -> publish(this, result), request.roots());
+            control = new SearchControl(result -> publish(this, result), request.roots(), new SearchOptions(nullMove, lateReductions));
         }
     }
     private void start(Request request) {
@@ -245,6 +250,8 @@ public final class UciEngine implements AutoCloseable {
         result.principalVariation().forEach(move -> pv.add(CoordinateMoveCodec.encode(move)));
         emit("info depth " + result.completedDepth() + score + " nodes " + result.nodes() + " time " + result.elapsedMillis()
                 + (pv.length() == 0 ? "" : " pv " + pv));
+        emit("info string search stop=" + result.stopReason() + " pvs=" + result.pvsProbes() + "/" + result.pvsResearches()
+                + " null=" + result.nullProbes() + "/" + result.nullCutoffs() + " lmr=" + result.lmrProbes() + "/" + result.lmrResearches());
     }
     private void emit(String line) { output.accept(line); }
     private void revoke() { if (active != null) active.control.requestStop(); active = null; }

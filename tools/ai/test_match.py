@@ -19,7 +19,7 @@ class MatchTests(unittest.TestCase):
         self.assertEqual(.5, report['score_fraction'])
         self.assertEqual(1, report['complete_pairs'])
         self.assertEqual(1, report['unfinished_games'])
-        self.assertEqual(0, report['relative_elo'])
+        self.assertIsNone(report['relative_elo'], 'One pair is insufficient for a rating estimate')
         self.assertIsNone(report['paired_bootstrap_95_score_interval'])
 
     def test_clock_forfeit_and_maximum_plies_are_distinct(self):
@@ -63,6 +63,14 @@ class MatchTests(unittest.TestCase):
         self.assertFalse(parsed.errors)
         self.assertEqual(opening['moves'], [move.uci() for move in list(parsed.mainline_moves())[:4]])
         self.assertEqual(6, len(list(parsed.mainline_moves())))
+
+    def test_unmatched_completed_game_does_not_bias_the_paired_estimate(self):
+        rows = [dict(pair=0, score=1), dict(pair=0, score=None), dict(pair=1, score=.5), dict(pair=1, score=.5)]
+        report = statistics(rows)
+        self.assertEqual(.5, report['score_fraction'])
+        self.assertEqual(2 / 3, report['raw_completed_score_fraction'])
+        self.assertEqual(1, report['unpaired_completed_games'])
+        self.assertIsNone(report['relative_elo'])
 
 
 if __name__ == '__main__':

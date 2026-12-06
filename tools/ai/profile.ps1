@@ -1,6 +1,6 @@
 param([string]$Label = 'current')
 $ErrorActionPreference = 'Stop'
-if ($Label -notmatch '^[a-zA-Z0-9_-]+$') { throw 'Use a simple report label.' }
+if ($Label -notmatch '^[a-zA-Z0-9-]+$') { throw 'Use a simple report label.' }
 $repoPath = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 Push-Location $repoPath
 try {

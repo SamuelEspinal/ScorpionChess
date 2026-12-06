@@ -48,6 +48,7 @@ def statistics(rows):
         pairs.setdefault(row['pair'], []).append(row['score'])
     paired = [sum(values) / 2 for values in pairs.values() if len(values) == 2]
     mean = sum(row['score'] for row in complete) / len(complete) if complete else None
+    paired_mean = sum(paired) / len(paired) if paired else None
     interval = None
     if len(paired) >= 2:
         rng = random.Random(20261206)
@@ -55,8 +56,9 @@ def statistics(rows):
         interval = [samples[100], samples[3899]]
     return dict(completed_games=len(complete), unfinished_games=len(rows) - len(complete), complete_pairs=len(paired),
                 wins=sum(row['score'] == 1 for row in complete), draws=sum(row['score'] == .5 for row in complete),
-                losses=sum(row['score'] == 0 for row in complete), score_fraction=mean,
-                relative_elo=elo(mean) if mean is not None else None,
+                losses=sum(row['score'] == 0 for row in complete), score_fraction=paired_mean,
+                raw_completed_score_fraction=mean, unpaired_completed_games=len(complete) - 2 * len(paired),
+                relative_elo=elo(paired_mean) if len(paired) >= 2 else None,
                 paired_bootstrap_95_score_interval=interval,
                 paired_bootstrap_95_elo_interval=[elo(x) for x in interval] if interval else None,
                 warning='Exploratory paired bootstrap; tiny/homogeneous samples understate uncertainty. '

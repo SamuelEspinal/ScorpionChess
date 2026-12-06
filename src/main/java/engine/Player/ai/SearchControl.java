@@ -11,12 +11,18 @@ public final class SearchControl {
     private final CountDownLatch stopped = new CountDownLatch(1);
     private final Consumer<SearchResult> listener;
     private final Set<String> rootMoves;
+    private final SearchOptions options;
     private volatile boolean stopRequested;
     public SearchControl() { this(null, null); }
     public SearchControl(Consumer<SearchResult> listener, Set<String> rootMoves) {
+        this(listener, rootMoves, SearchOptions.configured());
+    }
+    public SearchControl(Consumer<SearchResult> listener, Set<String> rootMoves, SearchOptions options) {
         this.listener = listener;
         this.rootMoves = rootMoves == null ? null : Set.copyOf(rootMoves);
+        this.options = java.util.Objects.requireNonNull(options);
     }
+    public SearchOptions options() { return options; }
     public void requestStop() { stopRequested = true; stopped.countDown(); }
     public boolean isStopped() { return stopRequested; }
     public void awaitStop() throws InterruptedException { stopped.await(); }

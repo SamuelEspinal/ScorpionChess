@@ -49,4 +49,25 @@ jobs:
             target/protected-passers-evaluation.txt
             target/countermove-comparison.txt
             target/pawn-cache-*.txt
+            target/pvs-comparison.txt
+            target/aspiration-comparison.txt
+            target/selective-*.txt
           if-no-files-found: ignore
+  evaluation-tools:
+    name: Offline evaluation tools / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/ai/requirements.txt
+      - run: python -m pip install -r tools/ai/requirements.txt
+      - run: python -m unittest discover -s tools/ai -p "test_*.py"

@@ -28,9 +28,14 @@ def main():
         with create_engine(config) as wrapper:
             engine = wrapper.engine
             if 'OwnBook' in engine.options:
+                engine.configure({'OwnBook': True, 'BookVariety': False})
+                book = engine.play(chess.Board(), chess.engine.Limit(depth=1), info=chess.engine.INFO_ALL, game=object())
+                assert book.move.uci() == 'e2e4'
+                assert 'score' not in book.info, 'Book moves must not invent CP scores'
                 engine.configure({'OwnBook': False})
             engine.ping()
-            result = engine.play(replay, chess.engine.Limit(white_clock=30, black_clock=30, white_inc=.1, black_inc=.1), game=object())
+            result = engine.play(replay, chess.engine.Limit(white_clock=30, black_clock=30, white_inc=.1, black_inc=.1),
+                                 info=chess.engine.INFO_ALL, game=object())
             assert result.move in replay.legal_moves
             with engine.analysis(replay, chess.engine.Limit()) as analysis:
                 next(analysis)
@@ -41,7 +46,7 @@ def main():
                 board = chess.Board(fen)
                 game = chess.pgn.Game.from_board(board)
                 game.headers.update(Event='Offline bridge lifecycle', White='ScorpionChess', Black='ScorpionChess')
-                result = engine.play(board, chess.engine.Limit(depth=2), game=object())
+                result = engine.play(board, chess.engine.Limit(depth=2), info=chess.engine.INFO_ALL, game=object())
                 assert result.move in board.legal_moves
                 record_move(game, result.move, result.info, 0)
                 board.push(result.move)

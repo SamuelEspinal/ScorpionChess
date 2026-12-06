@@ -18,8 +18,12 @@ public final class IterativeSearch {
     private final LongSupplier clock;
     private final int cacheCapacity, pawnCacheCapacity;
     private final boolean historyEnabled, exchangeEnabled, counterEnabled, pvsEnabled, aspirationEnabled;
+    private final SearchOptions options;
     public IterativeSearch() { this(System::nanoTime, 16_384); }
     public IterativeSearch(boolean cacheEnabled) { this(System::nanoTime, cacheEnabled ? 16_384 : 0); }
+    public IterativeSearch(SearchOptions options) {
+        this(System::nanoTime, 16_384, true, true, true, PawnStructureCache.DEFAULT_CAPACITY, true, true, options);
+    }
     IterativeSearch(LongSupplier clock) { this(clock, 16_384); }
     IterativeSearch(LongSupplier clock, int cacheCapacity) { this(clock, cacheCapacity, true); }
     IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled) {
@@ -38,6 +42,9 @@ public final class IterativeSearch {
         this(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled, pawnCacheCapacity, pvsEnabled, true);
     }
     IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled, int pawnCacheCapacity, boolean pvsEnabled, boolean aspirationEnabled) {
+        this(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled, pawnCacheCapacity, pvsEnabled, aspirationEnabled, SearchOptions.configured());
+    }
+    IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled, int pawnCacheCapacity, boolean pvsEnabled, boolean aspirationEnabled, SearchOptions options) {
         if (cacheCapacity < 0) throw new IllegalArgumentException("Negative cache capacity");
         if (pawnCacheCapacity < 0) throw new IllegalArgumentException("Negative pawn-cache capacity");
         this.clock = clock;
@@ -48,6 +55,7 @@ public final class IterativeSearch {
         this.pawnCacheCapacity = pawnCacheCapacity;
         this.pvsEnabled = pvsEnabled;
         this.aspirationEnabled = aspirationEnabled;
+        this.options = java.util.Objects.requireNonNull(options);
     }
 
     public SearchResult search(Board board, SearchLimits limits) {
@@ -94,6 +102,8 @@ public final class IterativeSearch {
         final SearchLimits limits;
         final long started = clock.getAsLong();
         long nodes, pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh;
+        long nullProbes, nullCutoffs, lmrProbes, lmrResearches;
+        int restrictedSearch, syntheticSearch;
         final QuietMoveOrdering quietMoves = new QuietMoveOrdering(historyEnabled, counterEnabled);
         long cacheHits, cacheCutoffs;
         final TranspositionTable table = cacheCapacity == 0 ? null : new TranspositionTable(cacheCapacity);
@@ -110,9 +120,10 @@ public final class IterativeSearch {
         }
 
         GameResult adjudicate(Board board) {
-            return profiler == null ? GameResult.forBoard(board)
-                    : profiler.measure(SearchProfiler.Metric.TERMINAL, () -> GameResult.forBoard(board));
+            return profiler == null ? resultFor(board)
+                    : profiler.measure(SearchProfiler.Metric.TERMINAL, () -> resultFor(board));
         }
+        GameResult resultFor(Board board) { return syntheticSearch == 0 ? GameResult.forBoard(board) : GameResult.forSearchWithoutHistory(board); }
 
         int evaluate(Board board, GameResult result) {
             if (profiler != null) return profiler.measure(SearchProfiler.Metric.EVALUATION, () -> evaluateKnown(board, result));
@@ -215,7 +226,8 @@ public final class IterativeSearch {
         SearchResult finish(Move move, Integer score, int depth, List<Move> pv, SearchResult.StopReason reason) {
             return new SearchResult(move, score, depth, nodes,
                     TimeUnit.NANOSECONDS.toMillis(clock.getAsLong() - started), pv, reason,
-                    cacheHits, cacheCutoffs, table == null ? 0 : table.size(), pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh);
+                    cacheHits, cacheCutoffs, table == null ? 0 : table.size(), pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh,
+                    nullProbes, nullCutoffs, lmrProbes, lmrResearches);
         }
 
         Value iteration(Board board, int depth, Integer previousScore, List<Move> pv) {
@@ -245,8 +257,9 @@ public final class IterativeSearch {
             GameResult result = adjudicate(board);
             if (result.isTerminal()) return new Value(terminal(board, result, ply), List.of());
             int originalAlpha = alpha, originalBeta = beta;
-            String key = table == null ? null : cacheKey(board);
-            TranspositionTable.Entry entry = table == null ? null : probe(key);
+            boolean cacheAllowed = table != null && restrictedSearch == 0;
+            String key = cacheAllowed ? cacheKey(board) : null;
+            TranspositionTable.Entry entry = cacheAllowed ? probe(key) : null;
             Move cachedMove = null;
             if (entry != null) {
                 cacheHits++;
@@ -264,19 +277,57 @@ public final class IterativeSearch {
                 }
             }
             boolean white = board.currentPlayer().getAlliance().isWhite();
+            if (options.nullMove() && restrictedSearch == 0 && SelectiveSearchPolicy.nullEligible(board, depth, ply, alpha, beta)) {
+                int staticScore = evaluate(board, result);
+                if (white ? staticScore >= beta : staticScore <= alpha) {
+                    nullProbes++;
+                    Value scout, verification = null;
+                    restrictedSearch++;
+                    try {
+                        syntheticSearch++;
+                        try {
+                            scout = full(SelectiveSearchPolicy.nullSnapshot(board), depth - 1 - engine.config.SearchPolicyConfig.NULL_REDUCTION,
+                                    alpha, beta, ply + 1, List.of());
+                        } finally { syntheticSearch--; }
+                        if (white ? scout.score() >= beta : scout.score() <= alpha) {
+                            // Verify on the real position, with selectivity and position-cache reuse disabled.
+                            verification = full(board, depth - 1, alpha, beta, ply, List.of());
+                        }
+                    } finally { restrictedSearch--; }
+                    if (verification != null && (white ? verification.score() >= beta : verification.score() <= alpha)) {
+                        nullCutoffs++;
+                        return new Value(white ? beta : alpha, List.of()); // Bound only; never a synthetic PV/mate.
+                    }
+                }
+            }
             int best = white ? -2_000_000 : 2_000_000;
             List<Move> line = List.of();
             Move preferred = ply < previousPv.size() ? previousPv.get(ply) : null;
             if (preferred == null) preferred = cachedMove;
             NodeTransitions transitions = new NodeTransitions(board, this::validate, reuseTransitions && exchangeEnabled);
+            int legalIndex = 0;
+            Move protectedCounter = options.lateReductions() ? quietMoves.counterMove(board, transitions::apply) : null;
             for (Move move : orderedFull(board, preferred, ply, transitions)) {
                 check();
                 if (ply == 0 && !control.allows(move)) continue;
                 var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
+                legalIndex++;
                 List<Move> hint = move.equals(preferred) ? previousPv : List.of();
                 Value child;
-                if (pvsEnabled && !line.isEmpty() && beta - alpha > 1) {
+                boolean reduced = options.lateReductions() && restrictedSearch == 0 && !move.equals(preferred)
+                        && !move.equals(protectedCounter) && quietMoves.killerPriority(move, ply) == 0
+                        && quietMoves.historyPriority(move) == 0
+                        && SelectiveSearchPolicy.reduce(board, move, transition.getToBoard(), depth, ply, legalIndex, alpha, beta);
+                if (reduced) {
+                    lmrProbes++;
+                    child = full(transition.getToBoard(), depth - 1 - engine.config.SearchPolicyConfig.LMR_REDUCTION,
+                            alpha, beta, ply + 1, List.of());
+                    if (white ? child.score() > alpha : child.score() < beta) {
+                        lmrResearches++;
+                        child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                    }
+                } else if (pvsEnabled && !line.isEmpty() && beta - alpha > 1) {
                     pvsProbes++;
                     child = full(transition.getToBoard(), depth - 1, white ? alpha : beta - 1,
                             white ? alpha + 1 : beta, ply + 1, hint);
@@ -290,13 +341,13 @@ public final class IterativeSearch {
                 }
                 if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
                 if (alpha >= beta) {
-                    if (!board.currentPlayer().isInCheck()) {
+                    if (restrictedSearch == 0 && !board.currentPlayer().isInCheck()) {
                         quietMoves.recordCutoff(move, depth, ply);
                     }
                     break;
                 }
             }
-            if (table != null) {
+            if (cacheAllowed) {
                 var bound = best <= originalAlpha ? TranspositionTable.Bound.UPPER
                         : best >= originalBeta ? TranspositionTable.Bound.LOWER : TranspositionTable.Bound.EXACT;
                 store(new TranspositionTable.Entry(key, depth, TranspositionTable.encodeMate(best, ply),

@@ -8,6 +8,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TestUciBook {
+    @Test void selectiveOptionsAreCapturedPerJobAndInvalidValuesLeaveItActive() {
+        List<String> lines = new ArrayList<>();
+        ArrayDeque<Runnable> jobs = new ArrayDeque<>();
+        List<SearchOptions> captured = new ArrayList<>();
+        try (var engine = new UciEngine(lines::add, jobs::add, (board, limits, control) -> {
+            captured.add(control.options());
+            return new IterativeSearch(control.options()).search(board, limits, control);
+        })) {
+            engine.accept("setoption name UseNullMove value true");
+            engine.accept("setoption name UseLMR value true");
+            engine.accept("go depth 1");
+            engine.accept("setoption name UseLMR value invalid");
+            jobs.remove().run();
+            assertEquals(List.of(new SearchOptions(true, true)), captured);
+            assertTrue(lines.stream().anyMatch(line -> line.startsWith("bestmove ")));
+            engine.accept("go depth 1");
+            engine.accept("setoption name UseLMR value false"); jobs.remove().run();
+            assertEquals(1, captured.size(), "Revoked queued job must not run");
+        }
+    }
     @Test void bookIsLegalDeterministicAndCanBeDisabledOrRestricted() {
         List<String> lines = new ArrayList<>();
         ArrayDeque<Runnable> jobs = new ArrayDeque<>();

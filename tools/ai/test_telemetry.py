@@ -33,6 +33,14 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(['rated'], config['challenge']['modes'])
         self.assertTrue(config['matchmaking']['allow_matchmaking'])
         self.assertEqual([300], config['matchmaking']['challenge_initial_time'])
+        self.assertFalse(config['engine']['uci_options']['UseNullMove'])
+        self.assertFalse(config['engine']['uci_options']['UseLMR'])
+
+    def test_explicit_search_experiments_can_be_configured_without_editing_secrets(self):
+        config = configure(dict(engine={}, challenge={}), Path('/e/test.jar'), Path('/java'), Path('/records'),
+                           rated=True, null_move=True, lmr=True)
+        self.assertTrue(config['engine']['uci_options']['UseNullMove'])
+        self.assertTrue(config['engine']['uci_options']['UseLMR'])
 
 
 if __name__ == '__main__':

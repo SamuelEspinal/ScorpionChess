@@ -9,4 +9,9 @@ public final class SearchPolicyConfig {
     public static final long CLOCK_OVERHEAD_MILLIS = 50;
     public static final int CLOCK_RESERVE_DIVISOR = 10, ESTIMATED_MOVES_LEFT = 30;
     public static final int INCREMENT_PERCENT = 75, HARD_TIME_MULTIPLIER = 3;
+    // Selective search stays opt-in until held-out matches support promotion. Depths are in plies.
+    public static final boolean NULL_MOVE_ENABLED = false, LMR_ENABLED = false;
+    public static final int NULL_MIN_DEPTH = 4, NULL_REDUCTION = 2, NULL_MIN_NONPAWN_PIECES = 2;
+    public static final int NULL_MIN_NONPAWN_MATERIAL = 1000, NULL_MAX_HALFMOVE_HORIZON = 90;
+    public static final int LMR_MIN_DEPTH = 3, LMR_FIRST_REDUCED_MOVE = 5, LMR_REDUCTION = 1;
 }
