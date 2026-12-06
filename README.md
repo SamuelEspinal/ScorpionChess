@@ -69,7 +69,7 @@ The diagnostic exits with an error if engine initialization or an image fails. N
 
 ## AI play
 
-AI play uses iterative deepening with legal captures/promotions and check evasions at tactical leaves. Setup Game chooses a maximum depth from 1 to 64; desktop search also has a 100000-node and roughly three-second budget per move. Budget exhaustion returns the last completed iteration, or a legal fallback if none finishes. These cooperative limits can have operation overhead. The debug panel shows completed depth, nodes, elapsed time, stop reason and score. Depth is not an Elo rating.
+AI play uses iterative deepening with legal captures/promotions and check evasions at tactical leaves. Setup Game chooses a maximum depth from 1 to 64; desktop search also has a 100000-node and roughly three-second budget per move, configured in [SearchConfig.java](src/main/java/engine/config/SearchConfig.java). Budget exhaustion returns the last completed iteration, or a legal fallback if none finishes. These cooperative limits can have operation overhead. The debug panel shows completed depth, nodes, elapsed time, stop reason and score. Depth is not an Elo rating.
 
 Search uses a bounded per-search cache of 16384 entries. Cached move lines are rebound to the current board. Scores are reused only at matching remaining depth after a pawn move/capture resets the reversible history window; otherwise entries assist ordering only. Debug output includes cache hits and cutoffs.
 
@@ -83,7 +83,7 @@ Search reuses the game result already computed for an immutable position when ev
 
 All active object-engine evaluation weights and positional tables live in [EvaluationConfig.java](src/main/java/engine/config/EvaluationConfig.java). Future evaluation terms must define their weights there too. Groups document material, general bonuses, mobility, pawn structure, passed pawns, rook activity, king pressure, pawn shield, phase and terminal scoring; private square tables retain their existing colour-specific values. Pawn shelter is reported separately in Evaluate Board and fades with the opponent's remaining material. Search limits and ordering policies are separate from evaluation weights.
 
-Edit the config, rebuild with the Maven wrapper, then restart the application. Values are fixed during a search; there is no live reload. Material changes also affect SEE/capture ordering. Terminal scales are correctness constraints. After intentional tuning, review the fixed score/table baselines and run verification; update expected values only when the new behavior is understood.
+Edit the config, rebuild with the Maven wrapper, then restart the application. Gameplay search budgets live separately in `SearchConfig`: `MAX_NODES_PER_MOVE = 100_000` and `MAX_MILLIS_PER_MOVE = 3_000` (milliseconds). Setup Game supplies maximum depth; any one of depth, nodes or time can end the search. Values are fixed during a search; there is no live reload. Material changes also affect SEE/capture ordering. Terminal scales are correctness constraints. After intentional tuning, review the fixed score/table baselines and run verification; update expected values only when the new behavior is understood.
 
 Mobility scores king-safe knight/bishop/rook/queen destinations at 4/4/2/1 points per move, including captures. It excludes moves exposing the king and removes the old candidate-count ratio. Pawn and king moves have separate evaluation terms; a king-safe destination can still be attacked or lose material.
 

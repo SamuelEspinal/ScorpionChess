@@ -365,7 +365,8 @@ public class Table {
         SwingWorker<SearchResult, Void> worker = new SwingWorker<>() {
             @Override
             protected SearchResult doInBackground() {
-                return new IterativeSearch().search(board, new SearchLimits(depth, 100_000, 3_000));
+                return new IterativeSearch().search(board, new SearchLimits(depth,
+                        engine.config.SearchConfig.MAX_NODES_PER_MOVE, engine.config.SearchConfig.MAX_MILLIS_PER_MOVE));
             }
 
             @Override
