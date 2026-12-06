@@ -11,3 +11,11 @@ Use Python 3.11+ with `pip install -r tools/ai/requirements.txt`, or the existin
 The bridge saves live PGNs under `lichess-bot/scorpion-data/games`. Summarize them with `python tools/ai/telemetry.py "D:/Coding Folder/lichess-bot/scorpion-data/games" --bot YOUR_BOT_USERNAME --output runs/live-summary.json`. Reports include results, opponents, termination reasons and available evaluation annotations; missing annotations stay missing.
 
 Account conversion and live launch remain separate manual steps. Never use the offline test token for a real launch. No credentials belong in this repository or logs.
+
+## Controlled matches
+
+`python tools/ai/match.py --config tools/ai/match.example.json --output runs/match-NAME` runs each opening twice with colours reversed, fresh engines each game and identical clocks/move caps. Copy a baseline JAR before rebuilding and edit the reference command. Commands are argument arrays (never shell strings); `${JAVA_HOME}` and `{repo}` expand locally. Configure matching memory/time budgets. Disable OwnBook on engines that support it to isolate search changes; the original pre-live baseline has no book option and already bypasses book. On Linux replace java.exe with java.
+
+Each output directory is new and contains exact commands/options/JAR and executable SHA256 hashes, original configuration, PGNs with available evaluations/clocks, per-move JSONL with FEN/PV/nodes/depth/time, and a running W/D/L summary. Independent python-chess rules adjudicate games with automatic claimable draws. Time overruns/engine failures forfeit; maximum plies stays unfinished and is excluded from scoring. A process startup/configuration failure aborts the run rather than silently counting a game. No score-based win adjudication is used.
+
+The example's 50 ms/move is a short operational smoke run, not strength calibration. Use a broader fixed opening suite and longer controls for decisions; remove movetime_seconds to test real clock allocation. No incomplete run establishes a gain. Summary uncertainty resamples whole colour pairs using a fixed bootstrap seed; a tiny or homogeneous sample is not reliable even if its empirical interval collapses. Relative Elo is versus this reference on these conditions, never an absolute human/Lichess rating. No SPRT is claimed. Preserve reports and compare one feature at a time.

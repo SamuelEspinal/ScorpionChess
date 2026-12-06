@@ -1,0 +1,27 @@
+{
+  "candidate": {
+    "name": "candidate",
+    "command": ["${JAVA_HOME}/bin/java.exe", "-Xmx512m", "-Djava.awt.headless=true", "-jar", "{repo}/target/ScorpionChess-1.0-SNAPSHOT.jar", "--uci"],
+    "options": {"OwnBook": false}
+  },
+  "reference": {
+    "name": "pre-live-baseline",
+    "command": ["${JAVA_HOME}/bin/java.exe", "-Xmx512m", "-Djava.awt.headless=true", "-jar", "{repo}/runs/baseline/pre-live.jar", "--uci"],
+    "options": {}
+  },
+  "settings": {
+    "initial_seconds": 30,
+    "increment_seconds": 0.1,
+    "movetime_seconds": 0.05,
+    "max_plies": 160,
+    "engine_timeout_seconds": 15
+  },
+  "openings": [
+    {"name": "Open game", "moves": ["e2e4", "e7e5", "g1f3", "b8c6"]},
+    {"name": "Queen pawn", "moves": ["d2d4", "d7d5", "c2c4", "e7e6"]},
+    {"name": "Sicilian", "moves": ["e2e4", "c7c5", "g1f3", "d7d6"]},
+    {"name": "English", "moves": ["c2c4", "e7e5", "b1c3", "g8f6"]},
+    {"name": "Pawn ending", "fen": "8/5k2/8/3P4/8/3K4/8/8 w - - 0 1"},
+    {"name": "Rook ending", "fen": "6k1/5pp1/8/8/8/8/5PP1/R5K1 b - - 0 1"}
+  ]
+}

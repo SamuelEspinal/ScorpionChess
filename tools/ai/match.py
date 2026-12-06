@@ -1,0 +1,168 @@
+"""Paired offline UCI matches with independent rules, PGNs, move telemetry and provenance."""
+import argparse
+from contextlib import ExitStack
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import random
+import time
+import chess
+import chess.engine
+import chess.pgn
+from telemetry import record_move
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def command(spec):
+    return [os.path.expandvars(part.replace('{repo}', str(REPO))) for part in spec['command']]
+
+
+def fingerprint(spec):
+    cmd = command(spec)
+    files = {part: hashlib.sha256(Path(part).read_bytes()).hexdigest() for part in cmd if Path(part).is_file()}
+    return dict(command=cmd, files=files, options=spec.get('options', {}))
+
+
+def score_result(result, candidate_white):
+    if result == '*':
+        return None
+    if result == '1/2-1/2':
+        return .5
+    return float((result == '1-0') == candidate_white)
+
+
+def elo(score):
+    if score <= 0 or score >= 1:
+        return None  # Infinity is not valid JSON and is not a finite rating estimate.
+    return 400 * math.log10(score / (1 - score))
+
+
+def statistics(rows):
+    complete = [row for row in rows if row['score'] is not None]
+    pairs = {}
+    for row in complete:
+        pairs.setdefault(row['pair'], []).append(row['score'])
+    paired = [sum(values) / 2 for values in pairs.values() if len(values) == 2]
+    mean = sum(row['score'] for row in complete) / len(complete) if complete else None
+    interval = None
+    if len(paired) >= 2:
+        rng = random.Random(20261206)
+        samples = sorted(sum(rng.choices(paired, k=len(paired))) / len(paired) for _ in range(4000))
+        interval = [samples[100], samples[3899]]
+    return dict(completed_games=len(complete), unfinished_games=len(rows) - len(complete), complete_pairs=len(paired),
+                wins=sum(row['score'] == 1 for row in complete), draws=sum(row['score'] == .5 for row in complete),
+                losses=sum(row['score'] == 0 for row in complete), score_fraction=mean,
+                relative_elo=elo(mean) if mean is not None else None,
+                paired_bootstrap_95_score_interval=interval,
+                paired_bootstrap_95_elo_interval=[elo(x) for x in interval] if interval else None,
+                warning='Exploratory paired bootstrap; tiny/homogeneous samples understate uncertainty. '
+                        'Null Elo at score 0/1 means unbounded. Not absolute Elo, SPRT or proof of improvement.')
+
+
+def play_game(engines, specs, opening, candidate_white, settings, pair, number):
+    board = chess.Board(opening.get('fen', chess.STARTING_FEN))
+    for move in opening.get('moves', []):
+        board.push_uci(move)
+    game = chess.pgn.Game.from_board(board)
+    game.headers.update(Event='ScorpionChess controlled match', Site='offline',
+        Date=datetime.now(timezone.utc).strftime('%Y.%m.%d'), Round=str(number),
+        White=specs[0 if candidate_white else 1]['name'], Black=specs[1 if candidate_white else 0]['name'],
+        Opening=opening['name'], Pair=str(pair), TimeControl=f"{settings['initial_seconds']}+{settings['increment_seconds']}")
+    node, moves = game.end(), []
+    clocks = [float(settings['initial_seconds'])] * 2
+    reason, result = 'maximum plies (unfinished)', '*'
+    game_id = object()  # python-chess sends ucinewgame when this identity changes.
+    for ply in range(settings.get('max_plies', 240)):
+        outcome = board.outcome(claim_draw=True)
+        if outcome:
+            reason, result = outcome.termination.name.lower(), outcome.result()
+            break
+        engine_index = 0 if board.turn == candidate_white else 1
+        side = 0 if board.turn else 1
+        limit = chess.engine.Limit(white_clock=clocks[0], black_clock=clocks[1],
+                                  white_inc=settings['increment_seconds'], black_inc=settings['increment_seconds'])
+        if 'movetime_seconds' in settings:
+            limit.time = settings['movetime_seconds']
+        if 'nodes' in settings:
+            limit.nodes = settings['nodes']
+        started = time.monotonic()
+        error = None
+        try:
+            answer = engines[engine_index].play(board, limit, game=game_id, info=chess.engine.INFO_ALL)
+            if answer.move not in board.legal_moves:
+                error = 'illegal or missing move'
+        except (chess.engine.EngineError, TimeoutError, OSError) as failure:
+            error = f'engine failure: {type(failure).__name__}'
+        elapsed = time.monotonic() - started
+        clocks[side] -= elapsed
+        if clocks[side] < 0 or error:
+            reason = 'time forfeit' if clocks[side] < 0 else error
+            # FIDE timeout cannot win if the opponent has insufficient mating material.
+            result = '1/2-1/2' if board.has_insufficient_material(not board.turn) else ('0-1' if board.turn else '1-0')
+            break
+        clocks[side] += settings['increment_seconds']
+        info = answer.info
+        score = info.get('score')
+        moves.append(dict(ply=board.ply(), engine=specs[engine_index]['name'], fen=board.fen(), move=answer.move.uci(),
+                          elapsed_seconds=elapsed, clock_seconds=clocks[side], depth=info.get('depth'),
+                          nodes=info.get('nodes'), white_cp=score.white().score() if score else None,
+                          white_mate=score.white().mate() if score else None,
+                          pv=[move.uci() for move in info.get('pv', [])], string=info.get('string')))
+        node = record_move(node, answer.move, info, elapsed, clocks[side])
+        board.push(answer.move)
+    else:
+        if (outcome := board.outcome(claim_draw=True)):
+            reason, result = outcome.termination.name.lower(), outcome.result()
+    game.headers.update(Result=result, Termination=reason)
+    row = dict(game=number, pair=pair, opening=opening['name'], candidate_white=candidate_white,
+               result=result, termination=reason, score=score_result(result, candidate_white), plies=len(moves), moves=moves)
+    return game, row
+
+
+def run(config, output):
+    if output.exists():
+        raise ValueError('Output directory already exists; choose a new name to preserve evidence')
+    output.mkdir(parents=True)
+    specs = [config['candidate'], config['reference']]
+    settings = config['settings']
+    if settings['initial_seconds'] <= 0 or settings['increment_seconds'] < 0 or settings.get('max_plies', 240) < 1:
+        raise ValueError('Invalid clocks/ply cap')
+    manifest = dict(config=config, engines=[fingerprint(spec) for spec in specs],
+                    timestamp=datetime.now(timezone.utc).isoformat(), python_chess=chess.__version__,
+                    policy='Paired openings with colours reversed; independent rules; maximum plies unfinished, never a draw.')
+    (output / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+    rows = []
+    with (output / 'games.pgn').open('w', encoding='utf-8') as pgn, (output / 'games.jsonl').open('w', encoding='utf-8') as data:
+        for pair, opening in enumerate(config['openings']):
+            for candidate_white in (True, False):
+                # Fresh engines each game avoid retained state and recover after a crash.
+                with ExitStack() as stack:
+                    engines = []
+                    for spec in specs:
+                        engine = stack.enter_context(chess.engine.SimpleEngine.popen_uci(command(spec), timeout=settings.get('engine_timeout_seconds', 15)))
+                        engine.configure(spec.get('options', {}))
+                        engines.append(engine)
+                    game, row = play_game(engines, specs, opening, candidate_white, settings, pair, len(rows) + 1)
+                pgn.write(str(game) + '\n\n'); pgn.flush()
+                data.write(json.dumps(row) + '\n'); data.flush()
+                rows.append(row)
+                report = statistics(rows)
+                (output / 'summary.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
+                print(f"Game {row['game']}: {row['result']} {row['termination']}; W/D/L={report['wins']}/{report['draws']}/{report['losses']}", flush=True)
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    args = parser.parse_args()
+    print(json.dumps(run(json.loads(args.config.read_text(encoding='utf-8')), args.output), indent=2))
+
+
+if __name__ == '__main__':
+    main()
