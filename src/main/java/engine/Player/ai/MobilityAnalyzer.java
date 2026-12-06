@@ -1,0 +1,77 @@
+package engine.Player.ai;
+
+import engine.Player.Player;
+import engine.board.Move;
+import engine.pieces.Piece;
+import static engine.config.EvaluationConfig.Mobility.*;
+
+/** Weighted N/B/R/Q activity after excluding moves that expose their own king. */
+public final class MobilityAnalyzer {
+    private static final int[][] KNIGHT_STEPS = {{-2,-1}, {-2,1}, {-1,-2}, {-1,2}, {1,-2}, {1,2}, {2,-1}, {2,1}};
+
+    private MobilityAnalyzer() {}
+
+    public static int score(Player player) {
+        int score = 0;
+        for (Move move : player.getLegalMoves()) {
+            int weight = weight(move.getMovedPiece());
+            if (weight != 0 && isLegalPieceMove(player, move)) score += weight;
+        }
+        return score;
+    }
+
+    private static int weight(Piece piece) {
+        return switch (piece.getPieceType()) {
+            case KNIGHT -> KNIGHT;
+            case BISHOP -> BISHOP;
+            case ROOK -> ROOK;
+            case QUEEN -> QUEEN;
+            default -> 0;
+        };
+    }
+
+    // Caller supplies generated candidates. Pawns, promotions and castling are deliberately excluded.
+    static boolean isLegalPieceMove(Player player, Move move) {
+        if (move.getBoard() != player.getCurrentBoard() || move.getMovedPiece().getPieceAlliance() != player.getAlliance()) return false;
+        if (move.getMovedPiece().getPieceType() == Piece.PieceType.PAWN
+                || move.getMovedPiece().getPieceType() == Piece.PieceType.KING) return false;
+        if (move.isAttack() && move.getAttackedPiece().getPieceType() == Piece.PieceType.KING) return false;
+        int king = player.getPlayerKing().getPiecePosition(), row = king / 8, column = king % 8;
+        int pawnRow = row - player.getOpponent().getAlliance().getDirection();
+        if (enemyAt(player, move, pawnRow, column - 1, Piece.PieceType.PAWN)
+                || enemyAt(player, move, pawnRow, column + 1, Piece.PieceType.PAWN)) return false;
+        for (int[] step : KNIGHT_STEPS) {
+            if (enemyAt(player, move, row + step[0], column + step[1], Piece.PieceType.KNIGHT)) return false;
+        }
+        for (int dr = -1; dr <= 1; dr++) {
+            for (int dc = -1; dc <= 1; dc++) {
+                if (dr == 0 && dc == 0) continue;
+                for (int distance = 1; distance < 8; distance++) {
+                    int targetRow = row + dr * distance, targetColumn = column + dc * distance;
+                    if (targetRow < 0 || targetRow > 7 || targetColumn < 0 || targetColumn > 7) break;
+                    Piece piece = at(player, move, targetRow, targetColumn);
+                    if (piece == null) continue;
+                    if (piece.getPieceAlliance() == player.getAlliance()) break;
+                    Piece.PieceType type = piece.getPieceType();
+                    if (type == Piece.PieceType.QUEEN || (type == Piece.PieceType.KING && distance == 1)
+                            || (dr == 0 || dc == 0 ? type == Piece.PieceType.ROOK : type == Piece.PieceType.BISHOP)) return false;
+                    break;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean enemyAt(Player player, Move move, int row, int column, Piece.PieceType type) {
+        Piece piece = at(player, move, row, column);
+        return piece != null && piece.getPieceAlliance() != player.getAlliance() && piece.getPieceType() == type;
+    }
+
+    private static Piece at(Player player, Move move, int row, int column) {
+        if (row < 0 || row > 7 || column < 0 || column > 7) return null;
+        int square = row * 8 + column;
+        if (square == move.getCurrentCoordinate()) return null;
+        if (square == move.getDestinationCoordinate()) return move.getMovedPiece();
+        return player.getCurrentBoard().getPiece(square);
+    }
+}

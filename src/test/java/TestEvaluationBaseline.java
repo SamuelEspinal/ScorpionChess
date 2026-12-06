@@ -1,4 +1,5 @@
 import engine.Player.ai.StandardBoardEvaluator;
+import engine.Player.Player;
 import engine.board.Board;
 import org.junit.jupiter.api.Test;
 import pgn.FenUtilities;
@@ -17,9 +18,9 @@ class TestEvaluationBaseline {
                 {"black-mated", "k7/1Q6/2K5/8/8/8/8/8 b - - 0 1"},
                 {"stalemate", "k7/2Q5/2K5/8/8/8/8/8 b - - 0 1"}
         };
-        // Exposed enemy shields add +/-20 with a queen and +6 with a rook; symmetric terms cancel.
-        int[] expectedScores = {0, 0, 1251, -1251, 746, 1_000_000, 0};
-        int[] beforeShield = {0, 0, 1231, -1231, 740};
+        // Replace the candidate-move ratio with linear king-safe piece activity.
+        int[] expectedScores = {0, 0, 972, -972, 532, 1_000_000, 0};
+        int[] beforeMobility = {0, 0, 1251, -1251, 746};
         StringBuilder report = new StringBuilder("Evaluation baseline at depth 0; positive favors White.\n\n");
         var evaluator = StandardBoardEvaluator.get();
         int fixtureIndex = 0;
@@ -29,14 +30,21 @@ class TestEvaluationBaseline {
             assertEquals(expectedScores[fixtureIndex++], details.score(), fixture[0] + " baseline changed");
             if (!details.result().isTerminal()) {
                 assertEquals(details.heuristicScore(), details.score(), fixture[0]);
-                assertEquals(beforeShield[fixtureIndex - 1], details.score() - details.white().pawnShield()
-                        + details.black().pawnShield(), "Existing evaluation terms must remain unchanged");
+                assertEquals(beforeMobility[fixtureIndex - 1], details.score() - details.white().mobility()
+                        + details.black().mobility() + legacyMobility(board.whitePlayer()) - legacyMobility(board.blackPlayer()),
+                        "Existing evaluation terms must remain unchanged");
             }
             assertEquals(details, evaluator.breakdown(board, 0), "Repeated reports must be deterministic");
             report.append(fixture[0]).append(" | ").append(fixture[1]).append('\n')
                     .append(evaluator.evaluationDetails(board, 0)).append("\n\n");
         }
         Files.writeString(Path.of("target/evaluation-baseline.txt"), report);
+    }
+
+    // Historical reference only: captures the exact ratio removed by this increment.
+    private static int legacyMobility(Player player) {
+        int opponent = player.getOpponent().getLegalMoves().size();
+        return opponent == 0 ? 0 : 5 * (int) (player.getLegalMoves().size() * 10.0f / opponent);
     }
 
     @Test void rawMaterialIsSeparatedFromPositionAndTerminalOverrides() {

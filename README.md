@@ -81,9 +81,11 @@ Search reuses the game result already computed for an immutable position when ev
 
 ## Evaluation tuning
 
-All active object-engine evaluation weights and positional tables live in [EvaluationConfig.java](src/main/java/engine/config/EvaluationConfig.java). Future evaluation terms must define their weights there too. Groups document material, general bonuses, pawn structure, king pressure, pawn shield, phase and terminal scoring; private square tables retain their existing colour-specific values. Pawn shelter is reported separately in Evaluate Board and fades with the opponent's remaining material. Search limits and ordering policies are separate from evaluation weights.
+All active object-engine evaluation weights and positional tables live in [EvaluationConfig.java](src/main/java/engine/config/EvaluationConfig.java). Future evaluation terms must define their weights there too. Groups document material, general bonuses, mobility, pawn structure, king pressure, pawn shield, phase and terminal scoring; private square tables retain their existing colour-specific values. Pawn shelter is reported separately in Evaluate Board and fades with the opponent's remaining material. Search limits and ordering policies are separate from evaluation weights.
 
 Edit the config, rebuild with the Maven wrapper, then restart the application. Values are fixed during a search; there is no live reload. Material changes also affect SEE/capture ordering. Terminal scales are correctness constraints. After intentional tuning, review the fixed score/table baselines and run verification; update expected values only when the new behavior is understood.
+
+Mobility scores king-safe knight/bishop/rook/queen destinations at 4/4/2/1 points per move, including captures. It excludes moves exposing the king and removes the old candidate-count ratio. Pawn and king moves have separate evaluation terms; a king-safe destination can still be attacked or lose material.
 
 ## Saved games
 

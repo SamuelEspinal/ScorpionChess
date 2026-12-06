@@ -85,7 +85,7 @@ public final class StandardBoardEvaluator
 
     private static String formatSide(String name, SideScore side) {
         return name + "\nMaterial: " + side.material() + "\nPositioning: " + side.positioning()
-                + "\nBishop pair: " + side.bishopPair() + "\nMobility (candidate moves): " + side.mobility()
+                + "\nBishop pair: " + side.bishopPair() + "\nMobility (king-safe N/B/R/Q moves): " + side.mobility()
                 + "\nCheck: " + side.check() + "\nAttacks (candidate captures): " + side.attacks()
                 + "\nCastling: " + side.castling() + "\nPawn structure: " + side.pawns()
                 + "\nKing safety (king-zone pressure): " + side.kingSafety()
@@ -174,17 +174,7 @@ public final class StandardBoardEvaluator
     }
 
     private static int mobility(final Player player) {
-        return MOBILITY_MULTIPLIER * mobilityRatio(player);
-    }
-
-    private static int mobilityRatio(final Player player) {
-        final int opponentMoves = player.getOpponent().getLegalMoves().size();
-
-        if (opponentMoves == 0) {
-            return 0;
-        }
-
-        return (int) (player.getLegalMoves().size() * (float) MOBILITY_RATIO_SCALE / opponentMoves);
+        return MobilityAnalyzer.score(player);
     }
 
     private static int kingThreats(final Player player) {

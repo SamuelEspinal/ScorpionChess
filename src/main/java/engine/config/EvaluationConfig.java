@@ -16,14 +16,20 @@ public final class EvaluationConfig {
         public static final int KING = 10_000; // Legacy material value; kings cannot be captured.
     }
 
-    // GENERAL: positive bonuses. Mobility is a candidate-move ratio, not legal mobility.
+    // GENERAL: positive bonuses.
     public static final class General {
         private General() {}
         public static final int CHECK_BONUS = 20; // Giving check, once per side.
         public static final int CASTLE_BONUS = 75; // Existing historical castled flag.
-        public static final int MOBILITY_MULTIPLIER = 5, MOBILITY_RATIO_SCALE = 10;
         public static final int ATTACK_MULTIPLIER = 1; // Per candidate capture of equal/more valuable material.
         public static final int TWO_BISHOPS_BONUS = 25; // Existing exactly-two-bishops condition.
+    }
+
+    // MOBILITY: per king-safe N/B/R/Q candidate destination (captures included), no ratios.
+    // Pawn moves/promotions and king moves/castling are scored by their separate evaluation terms.
+    public static final class Mobility {
+        private Mobility() {}
+        public static final int KNIGHT = 4, BISHOP = 4, ROOK = 2, QUEEN = 1;
     }
 
     // PAWN STRUCTURE: negative scores. Doubled penalty applies to every pawn in a stacked file.

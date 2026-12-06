@@ -2,11 +2,23 @@
 
 Last updated: December 6, 2026.
 
-Current focus: save the verified centralized-weights/pawn-shield/cleanup checkpoint on feat/ai-improvements, then correct mobility evaluation.
+Current focus: king-safe linear mobility is verified; save it on feat/ai-improvements, then remove the permanent historical castling bonus.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
 ## Resume here
+
+December 6 continuation: user authorized saving/pushing mobility, removing the historical castling bonus with tests/documentation, then committing/pushing that change separately. Standing preference: commit and push each finished step before reporting completion. Supporting AI documents remain excluded except progress; earlier uncommitted statements become historical after their checkpoints.
+
+Latest mobility increment (December 6): user authorized saving the verified checkpoint, then correcting mobility evaluation. Committed/pushed d7acf31 on feat/ai-improvements, covering transition reuse, centralized weights, pawn shelter and obsolete-file cleanup; supporting AI documents remain excluded except progress. Mobility work below follows that save and is uncommitted/unpushed.
+
+Replaced the nonlinear candidate-move ratio with MobilityAnalyzer: count king-safe destinations for knights/bishops/rooks/queens at 4/4/2/1 points each, including captures. All four weights live in EvaluationConfig.Mobility. Pawn/promotion and king/castling candidates contribute zero here; their advancement/placement terms remain separate. This is weighted piece activity, not a count of every legal chess move and not a claim that every counted destination is safe from capture. Own-king safety is checked against geometric pawn/knight/king attacks and blocked slider rays after virtually vacating the source and occupying/capturing at the destination. Pinned moves and moves that fail to evade check are excluded. The calculation creates no child Board, mutates no position and supports either side independently of whose turn it is. This avoids invoking the turn-bound Move.execute on opponent candidates. Candidate king captures are excluded. The helper only accepts generated N/B/R/Q candidates; it does not replace Player.makeMove as the engine legality boundary.
+
+Fourteen new checks cover exact linear weights, pinned knights/sliders, interposition and checker captures (rook/knight/pawn), double check, excluded pawn/promotion/castling candidates, foreign snapshot/king-capture rejection, colour symmetry, either-side read-only scoring and evaluation diagnostics. Differential coverage compares each eligible candidate with actual validated transitions on fixtures plus 50 seeded legal playout positions, rebinding each side to its own turn for the reference. Existing independent tactical-search oracles and cache/order/budget regressions pass.
+
+The seven fixed score baselines are now 0, 0, +972, -972, 532, 1000000, 0 (previous queen/rook scores +/-1251 and 746). A historical ratio implementation in the test proves that replacing only the mobility contribution reconstructs the previous nonterminal totals. All other evaluation terms retain their values. These are documented heuristic changes, not measured strength gains.
+
+Clean headless wrapper verify passes 520 Surefire checks plus two packaged-JAR checks (522 total), zero failures/errors/skips; playable JAR rebuilt. Log target/mobility-verification.log, per-term report target/evaluation-baseline.txt. Warming benchmark reports target/search-profile-before-mobility.txt and target/search-profile-mobility.txt record implementation cost, not playing strength; changed evaluation also changes visited nodes. Example before/after nodes: opening depth 4 2256/2204, tactical depth 3 2453/2160, pawn ending depth 5 1832/1977. Small local timing samples are mixed and do not establish a general speed gain. Native top-level windows and hosted CI were not exercised. Architecture, README and test documentation updated. Automated strength matches/difficulty calibration remain deferred.
 
 December 6 continuation: user authorized committing/pushing the verified 508-check checkpoint (transition reuse, pawn shelter, centralized configuration and obsolete-file cleanup), then implementing mobility improvements with tests. Supporting AI documents remain excluded except progress; earlier uncommitted descriptions below are historical after that save.
 
