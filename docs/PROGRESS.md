@@ -2,40 +2,47 @@
 
 Last updated: December 6, 2026.
 
-Current focus: gameplay node/time budgets centralized in SearchConfig on feat/ai-improvements. Roadmap item 2 (bishop pair) is complete; item 1 (broader tactical/endgame benchmarks) remains pending. Commit/push each finished step before reporting back.
+Current focus: opening book/repertoire promoted to next priority (revised item 1); planning only. Bishop pair is completed item 3; benchmark expansion remains pending item 2. Commit/push each finished step before reporting back.
 
 Read alongside [working instructions](../AGENTS.md), [roadmap](ROADMAP.md), [architecture](ARCHITECTURE.md), and [original audit](PROJECT_AUDIT.md).
 
-## Adopted next 20 AI changes
+## Adopted next 21 AI changes
 
-User adopted this list on December 6, 2026 and selected item 2 first. ROADMAP.md contains detailed acceptance criteria/references locally; this copy is versioned under the existing policy excluding supporting AI documents except progress. Keep numbering stable. Planned scope does not authorize implementing all entries in one run. Match testing remains deferred until requested; 17–20 require stronger measurement. All evaluation weights go in EvaluationConfig, with focused tests, architecture/progress updates and commit/push at completion.
+User adopted the original 20-item list on December 6, 2026. A later requested opening-book priority is now item 1, shifting the original items to 2–21; completed bishop pair is now 3 and pending benchmark expansion is now 2. Older progress entries retain the numbering in effect when written. ROADMAP.md contains detailed acceptance criteria/references locally; this copy is versioned under the existing policy excluding supporting AI documents except progress. Keep the revised numbering stable. Planned scope does not authorize implementing all entries in one run. Match testing remains deferred until requested; 18–21 require stronger measurement. All evaluation weights go in EvaluationConfig, with focused tests, architecture/progress updates and commit/push at completion.
 
 | # | Change | Status |
 | --- | --- | --- |
-| 1 | Expand tactical/endgame benchmark positions | Pending |
-| 2 | Correct bishop-pair detection | Implemented / verified, 591 total checks |
-| 3 | Add pawn-safe mobility | Pending |
-| 4 | Connected-rook evaluation | Pending |
-| 5 | Protected passed pawns | Pending |
-| 6 | King distance around passed pawns | Pending |
-| 7 | Passed-pawn path control | Pending |
-| 8 | Scale king-zone pressure by attacking material | Pending |
-| 9 | Review candidate-capture attack bonus | Pending |
-| 10 | Countermove ordering | Pending |
-| 11 | Pawn-structure caching | Pending |
-| 12 | Principal Variation Search | Pending |
-| 13 | Aspiration windows | Pending |
-| 14 | Clock-aware time management | Pending |
-| 15 | UCI interface | Pending |
-| 16 | Controlled version-versus-version matches | Deferred by user |
-| 17 | Guarded null-move pruning | Measurement-gated |
-| 18 | Conservative late-move reductions | Measurement-gated |
-| 19 | Tune evaluation weights from data | Measurement-gated |
-| 20 | Difficulty profiles and calibration | Measurement-gated |
+| 1 | Position-based opening book and curated repertoire | Next priority / planned |
+| 2 | Expand tactical/endgame benchmark positions | Pending |
+| 3 | Correct bishop-pair detection | Implemented / verified, 591 total checks |
+| 4 | Add pawn-safe mobility | Pending |
+| 5 | Connected-rook evaluation | Pending |
+| 6 | Protected passed pawns | Pending |
+| 7 | King distance around passed pawns | Pending |
+| 8 | Passed-pawn path control | Pending |
+| 9 | Scale king-zone pressure by attacking material | Pending |
+| 10 | Review candidate-capture attack bonus | Pending |
+| 11 | Countermove ordering | Pending |
+| 12 | Pawn-structure caching | Pending |
+| 13 | Principal Variation Search | Pending |
+| 14 | Aspiration windows | Pending |
+| 15 | Clock-aware time management | Pending |
+| 16 | UCI interface | Pending |
+| 17 | Controlled version-versus-version matches | Deferred by user |
+| 18 | Guarded null-move pruning | Measurement-gated |
+| 19 | Conservative late-move reductions | Measurement-gated |
+| 20 | Tune evaluation weights from data | Measurement-gated |
+| 21 | Difficulty profiles and calibration | Measurement-gated |
 
 Bitboard parity and eventual Lichess deployment remain separate future tracks. Roadmap references include [bishop pair](https://chessprogramming.org/Bishop_Pair), [mobility](https://chessprogramming.org/Mobility), [passers](https://chessprogramming.org/Passed_Pawn), [king safety](https://chessprogramming.org/King_Safety), [countermove](https://chessprogramming.org/Countermove_Heuristic), [pawn caching](https://chessprogramming.org/Pawn_Hash_Table), [PVS](https://chessprogramming.org/Principal_Variation_Search), [aspiration](https://chessprogramming.org/Aspiration_Windows), [time management](https://chessprogramming.org/Time_Management), [UCI](https://wbec-ridderkerk.nl/html/UCIProtocol.html), [match testing](https://github.com/AndyGrant/OpenBench), [null move](https://chessprogramming.org/Null_Move_Pruning), [LMR](https://chessprogramming.org/Late_Move_Reductions), [tuning](https://chessprogramming.org/Texel's_Tuning_Method) and [difficulty behavior](https://official-stockfish.github.io/docs/stockfish-wiki/Stockfish-FAQ.html). These explain techniques; our weights remain starting estimates, not established strength gains.
 
 ## Resume here
+
+Opening-book priority revision (December 6): user reported awkward opening play and requested adding prepared opening replies early in the roadmap. Added opening book/repertoire as new item 1; the original 20 items shift to 2–21 (bishop pair now 3, completed; benchmark pack now 2, pending; controlled matches now 17, deferred; measurement gates now 18–21). Planning only: no opening book/data/UI activation is implemented in this increment.
+
+Plan: a curated versioned opening repertoire for both colours, initially covering replies to 1.e4, 1.d4, 1.c4 and 1.Nf3. Choose continuations by current board position rather than the player's first move alone, so later replies and transpositions follow the appropriate branch. Include turn, castling rights and usable en-passant state in lookup identity, bind/validate the selected move to the current snapshot, and fall back to normal search when out of book or entries are absent/invalid. Keep book enablement, move-depth cap and optional seeded weighted variety configurable; add focused legality, repertoire, transposition, deviation, stale-result, reset/undo/import and on/off tests before enabling the existing disabled book menu. Research reference: [Chess Programming Wiki: Opening Book](https://chessprogramming.org/Opening_Book).
+
+Roadmap and local architecture updated; this progress copy is versioned under the existing supporting-document exclusion policy. Documentation-only change: no code/tests changed or rerun, and the user's local SearchConfig edit is preserved outside this commit. This entry accompanies the roadmap-priority commit/push on feat/ai-improvements.
 
 Latest search-configuration increment (December 6): user requested moving hardcoded gameplay budgets out of Table. Added engine.config.SearchConfig with clearly labeled MAX_NODES_PER_MOVE = 100_000 and MAX_MILLIS_PER_MOVE = 3_000 (milliseconds); Table.startSearch now constructs SearchLimits from those defaults and the setup-selected depth. Defaults and budget behavior are unchanged. Either depth, nodes or time can stop the search; cooperative checkpoints may exceed the time budget during in-flight engine work. Values require rebuild/restart to change. EvaluationConfig continues to own scoring weights; test/benchmark callers retain explicit independent limits. This small configuration extraction is outside the numbered AI backlog and does not complete clock-aware time-management item 14.
 
