@@ -73,7 +73,7 @@ AI play uses iterative deepening with legal captures/promotions and check evasio
 
 Search uses a bounded per-search cache of 16384 entries. Cached move lines are rebound to the current board. Scores are reused only at matching remaining depth after a pawn move/capture resets the reversible history window; otherwise entries assist ordering only. Debug output includes cache hits and cutoffs.
 
-Quiet move ordering uses two killer hints per ply and bounded history rewards per side/from/to. Both reset for each move search. Preferred moves and non-losing tactical moves stay ahead of the quiet heuristics; these hints change search order rather than evaluation.
+Quiet move ordering uses two killer hints per ply, a bounded countermove table keyed by the previous side/piece/destination, and history rewards per side/from/to. All reset for each move search. A legal quiet cutoff teaches a reply outside check; a later lookup rebinds and validates that reply against the current snapshot. Promotion context uses the promoted type. Preferred moves and non-losing tactics stay ahead of killers, then countermoves, then history; losing exchanges follow quiet moves. These hints change search order without changing evaluation or discarding moves.
 
 Static exchange evaluation estimates material gain after legal recaptures on a move's destination. Non-losing tactics are searched before quiet hints, and losing exchanges after them; a preferred PV/cache move retains first priority. SEE is used only for ordering and never discards a move. It is a least-attacker approximation; full tactical search still handles checks, threats and sacrifices.
 

@@ -47,4 +47,5 @@ jobs:
             target/position-benchmark-*.txt
             target/connected-rooks-evaluation.txt
             target/protected-passers-evaluation.txt
+            target/countermove-comparison.txt
           if-no-files-found: ignore

@@ -17,7 +17,7 @@ import static engine.Player.ai.SearchResult.StopReason.*;
 public final class IterativeSearch {
     private final LongSupplier clock;
     private final int cacheCapacity;
-    private final boolean historyEnabled, exchangeEnabled;
+    private final boolean historyEnabled, exchangeEnabled, counterEnabled;
     public IterativeSearch() { this(System::nanoTime, 16_384); }
     public IterativeSearch(boolean cacheEnabled) { this(System::nanoTime, cacheEnabled ? 16_384 : 0); }
     IterativeSearch(LongSupplier clock) { this(clock, 16_384); }
@@ -26,11 +26,15 @@ public final class IterativeSearch {
         this(clock, cacheCapacity, historyEnabled, true);
     }
     IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled) {
+        this(clock, cacheCapacity, historyEnabled, exchangeEnabled, true);
+    }
+    IterativeSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled) {
         if (cacheCapacity < 0) throw new IllegalArgumentException("Negative cache capacity");
         this.clock = clock;
         this.cacheCapacity = cacheCapacity;
         this.historyEnabled = historyEnabled;
         this.exchangeEnabled = exchangeEnabled;
+        this.counterEnabled = counterEnabled;
     }
 
     public SearchResult search(Board board, SearchLimits limits) {
@@ -73,7 +77,7 @@ public final class IterativeSearch {
         final SearchLimits limits;
         final long started = clock.getAsLong();
         long nodes;
-        final QuietMoveOrdering quietMoves = new QuietMoveOrdering(historyEnabled);
+        final QuietMoveOrdering quietMoves = new QuietMoveOrdering(historyEnabled, counterEnabled);
         long cacheHits, cacheCutoffs;
         final TranspositionTable table = cacheCapacity == 0 ? null : new TranspositionTable(cacheCapacity);
         final SearchProfiler profiler;
@@ -283,10 +287,11 @@ public final class IterativeSearch {
 
         List<Move> orderedFull(Board board, Move preferred, int ply, NodeTransitions transitions) {
             Map<Move, Integer> exchanges = exchangeScores(board, transitions);
+            Move counter = quietMoves.counterMove(board, transitions::apply);
             return profiler == null ? quietMoves.ordered(board, preferred, ply, move -> priority(move, null),
-                    move -> exchanges.getOrDefault(move, 0))
+                    move -> exchanges.getOrDefault(move, 0), counter)
                     : profiler.measure(SearchProfiler.Metric.ORDERING, () -> quietMoves.ordered(board, preferred, ply,
-                            move -> priority(move, null), move -> exchanges.getOrDefault(move, 0)));
+                            move -> priority(move, null), move -> exchanges.getOrDefault(move, 0), counter));
         }
 
         Map<Move, Integer> exchangeScores(Board board, NodeTransitions transitions) {
