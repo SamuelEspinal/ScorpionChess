@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 import yaml
 
+BOT_GREETING = "Hi! I'm ScorpionChess, a custom Java chess engine in active development. Thanks for helping test my play!"
+
 
 def configure(config, jar, java, records, rated=False, null_move=False, lmr=False):
     config['token'] = ''  # Bridge reads LICHESS_BOT_TOKEN; never copy a real token into this file.
@@ -32,7 +34,7 @@ def configure(config, jar, java, records, rated=False, null_move=False, lmr=Fals
     config.setdefault('matchmaking', {}).update(allow_matchmaking=rated, allow_during_games=False,
         challenge_variant='standard', challenge_mode='rated' if rated else 'casual',
         challenge_timeout=1, challenge_initial_time=[300], challenge_increment=[3])
-    config['greeting'] = dict(hello='', goodbye='', hello_spectators='', goodbye_spectators='')
+    config['greeting'] = dict(hello=BOT_GREETING, goodbye='', hello_spectators='', goodbye_spectators='')
     return config
 
 

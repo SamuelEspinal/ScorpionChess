@@ -9,10 +9,10 @@ class TestTimeManagement {
     @Test void remainingTimeIncrementAndMovesToGoSetSoftAndHardBudgets() {
         var normal = TimeManagement.allocate(64, Long.MAX_VALUE, 30000, 0, 0);
         assertEquals(998, normal.softMillis());
-        assertEquals(2994, normal.maxMillis());
+        assertEquals(1996, normal.maxMillis());
         var increment = TimeManagement.allocate(64, Long.MAX_VALUE, 30000, 1000, 0);
         assertEquals(1748, increment.softMillis());
-        assertEquals(5244, increment.maxMillis());
+        assertEquals(3496, increment.maxMillis());
         assertTrue(TimeManagement.allocate(64, Long.MAX_VALUE, 30000, 0, 10).softMillis() > normal.softMillis());
         assertEquals(1000, new SearchLimits(4, 1000, 1000).softMillis());
     }
@@ -28,6 +28,17 @@ class TestTimeManagement {
         assertThrows(IllegalArgumentException.class, () -> TimeManagement.allocate(2, 1000, 1, -1, 0));
         assertThrows(IllegalArgumentException.class, () -> TimeManagement.allocate(2, 1000, 1, 0, -1));
         assertThrows(IllegalArgumentException.class, () -> new SearchLimits(4, 1000, 10, 11));
+    }
+
+    @Test void clockPressureChangesOnlyTheExtraTimeCeilingBelowOneMinute() {
+        var above = TimeManagement.allocate(64, Long.MAX_VALUE, 60000, 1000, 0);
+        var below = TimeManagement.allocate(64, Long.MAX_VALUE, 59999, 1000, 0);
+        assertEquals(above.softMillis(), below.softMillis(), "Same target despite crossing the pressure boundary");
+        assertEquals(above.softMillis() * 3, above.maxMillis());
+        assertEquals(below.softMillis() * 2, below.maxMillis());
+        var opening = TimeManagement.allocate(64, Long.MAX_VALUE, 300000, 3000, 0);
+        assertEquals(12248, opening.softMillis());
+        assertEquals(36744, opening.maxMillis(), "Normal 5+3 opening allocation is unchanged");
     }
 
     @Test void deterministicSoftExpiryPublishesOnlyACompletedIteration() {

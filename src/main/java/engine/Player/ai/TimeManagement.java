@@ -16,7 +16,8 @@ public final class TimeManagement {
         long base = usable / moves;
         long quota = base > Long.MAX_VALUE - incrementShare ? Long.MAX_VALUE : base + incrementShare;
         long soft = Math.max(1, Math.min(usable, quota));
-        long hard = soft > Long.MAX_VALUE / HARD_TIME_MULTIPLIER ? Long.MAX_VALUE : soft * HARD_TIME_MULTIPLIER;
+        int multiplier = remainingMillis < CLOCK_PRESSURE_MILLIS ? PRESSURE_HARD_TIME_MULTIPLIER : HARD_TIME_MULTIPLIER;
+        long hard = soft > Long.MAX_VALUE / multiplier ? Long.MAX_VALUE : soft * multiplier;
         return new SearchLimits(depth, nodes, Math.min(usable, hard), soft);
     }
 }
