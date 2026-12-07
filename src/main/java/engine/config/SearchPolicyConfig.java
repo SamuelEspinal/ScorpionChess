@@ -15,6 +15,9 @@ public final class SearchPolicyConfig {
     // Bounded non-capture checks at tactical leaves; compare independently of selective pruning.
     public static final boolean QUIET_CHECKS_ENABLED = false;
     public static final int QUIET_CHECK_PLIES = 2;
+    // Follow recent quiet pawn attacks on queens through bounded evasions and checking continuations.
+    public static final boolean THREAT_QUIESCENCE_ENABLED = true;
+    public static final int THREAT_CONTEXT_PLIES = 4, QUEEN_EVASION_LIMIT = 2, THREAT_CHECK_LIMIT = 2;
     // Selective search stays opt-in until held-out matches support promotion. Depths are in plies.
     public static final boolean NULL_MOVE_ENABLED = false, LMR_ENABLED = false;
     public static final int NULL_MIN_DEPTH = 4, NULL_REDUCTION = 2, NULL_MIN_NONPAWN_PIECES = 2;

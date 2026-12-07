@@ -156,8 +156,10 @@ public final class IterativeSearch {
         }
 
         String cacheKey(Board board) {
-            return profiler == null ? TranspositionTable.key(board)
+            String key = profiler == null ? TranspositionTable.key(board)
                     : profiler.measure(SearchProfiler.Metric.CACHE, () -> TranspositionTable.key(board));
+            // Threat continuations at a leaf depend on recent moves as well as the current position.
+            return options.threatQuiescence() ? key + "|pawnThreat=" + QueenThreats.context(board) : key;
         }
 
         TranspositionTable.Entry probe(String key) {
@@ -367,17 +369,23 @@ public final class IterativeSearch {
         }
 
         Value quiet(Board board, int alpha, int beta, int ply, int remaining, int qply) {
+            return quiet(board, alpha, beta, ply, remaining, qply, engine.config.SearchPolicyConfig.QUEEN_EVASION_LIMIT,
+                    engine.config.SearchPolicyConfig.THREAT_CHECK_LIMIT, options.threatQuiescence() && QueenThreats.context(board) != 0);
+        }
+
+        Value quiet(Board board, int alpha, int beta, int ply, int remaining, int qply, int queenEvasions, int threatChecks, boolean threatLine) {
             visit();
             GameResult result = adjudicate(board, ply);
             if (result.isTerminal()) return new Value(terminal(board, result, ply), List.of());
             boolean checked = board.currentPlayer().isInCheck();
+            boolean queenThreat = options.threatQuiescence() && threatLine && !checked && remaining > 0 && queenEvasions > 0 && QueenThreats.newAttack(board);
             // Abort this iteration rather than score an unresolved check at the hard safety cap.
             if (qply >= 32) throw new BudgetStop(QUIESCENCE_LIMIT);
             boolean white = board.currentPlayer().getAlliance().isWhite();
-            int best = checked ? (white ? -2_000_000 : 2_000_000)
+            int best = checked || queenThreat ? (white ? -2_000_000 : 2_000_000)
                     : evaluate(board, result);
             List<Move> line = List.of();
-            if (!checked) {
+            if (!checked && !queenThreat) {
                 if (remaining <= 0 || (white ? best >= beta : best <= alpha)) return new Value(best, line);
                 if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
             }
@@ -385,15 +393,20 @@ public final class IterativeSearch {
             Map<Move, Integer> exchanges = exchangeScores(board, transitions);
             List<Move> moves = profiler == null ? ordered(board, exchanges)
                     : profiler.measure(SearchProfiler.Metric.ORDERING, () -> ordered(board, exchanges));
+            if (threatLine && !checked) moves = moves.stream().sorted(Comparator.comparingInt((Move move) ->
+                    QueenThreats.priority(move, queenThreat)).reversed()).toList();
             for (Move move : moves) {
                 check();
                 boolean quietCheck = !checked && QuietMoveOrdering.isQuiet(move);
-                if (quietCheck && (!options.quietChecks() || qply >= engine.config.SearchPolicyConfig.QUIET_CHECK_PLIES
-                        || !CheckingMoves.mightGiveCheck(move))) continue;
+                boolean allowCheck = options.quietChecks() && qply < engine.config.SearchPolicyConfig.QUIET_CHECK_PLIES
+                        || threatLine && threatChecks > 0;
+                if (quietCheck && !queenThreat && (!allowCheck || !CheckingMoves.mightGiveCheck(move))) continue;
                 var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
-                if (quietCheck && !transition.getToBoard().currentPlayer().isInCheck()) continue;
-                Value child = quiet(transition.getToBoard(), alpha, beta, ply + 1, remaining - 1, qply + 1);
+                if (quietCheck && !queenThreat && !transition.getToBoard().currentPlayer().isInCheck()) continue;
+                Value child = quiet(transition.getToBoard(), alpha, beta, ply + 1, remaining - 1, qply + 1,
+                        queenEvasions - (queenThreat ? 1 : 0), threatChecks - (quietCheck && !queenThreat && threatLine ? 1 : 0),
+                        threatLine || queenThreat);
                 if (white ? child.score() > best : child.score() < best) {
                     best = child.score(); line = prepend(move, child.line());
                 }

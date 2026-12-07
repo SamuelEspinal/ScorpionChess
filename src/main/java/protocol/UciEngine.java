@@ -22,6 +22,7 @@ public final class UciEngine implements AutoCloseable {
             : new Random(engine.config.OpeningBookConfig.RANDOM_SEED);
     private boolean ownBook, bookVariety = engine.config.OpeningBookConfig.WEIGHTED_VARIETY;
     private boolean nullMove = engine.config.SearchPolicyConfig.NULL_MOVE_ENABLED, lateReductions = engine.config.SearchPolicyConfig.LMR_ENABLED;
+    private boolean threatQuiescence = engine.config.SearchPolicyConfig.THREAT_QUIESCENCE_ENABLED;
     private boolean quietChecks = engine.config.SearchPolicyConfig.QUIET_CHECKS_ENABLED;
     private Board board = Board.createStandardBoard();
     private Job active;
@@ -66,6 +67,7 @@ public final class UciEngine implements AutoCloseable {
                     emit("option name BookVariety type check default " + engine.config.OpeningBookConfig.WEIGHTED_VARIETY);
                     emit("option name UseNullMove type check default " + engine.config.SearchPolicyConfig.NULL_MOVE_ENABLED);
                     emit("option name UseLMR type check default " + engine.config.SearchPolicyConfig.LMR_ENABLED);
+                    emit("option name UseThreatQuiescence type check default " + engine.config.SearchPolicyConfig.THREAT_QUIESCENCE_ENABLED);
                     emit("option name UseQuietChecks type check default " + engine.config.SearchPolicyConfig.QUIET_CHECKS_ENABLED);
                     emit("uciok");
                 }
@@ -85,14 +87,15 @@ public final class UciEngine implements AutoCloseable {
     private void option(String[] words) {
         if (words.length != 5 || !words[1].equals("name") || !words[3].equals("value")) return;
         String name = words[2];
-        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr", "usequietchecks").contains(name.toLowerCase(Locale.ROOT))) return;
+        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr", "usequietchecks", "usethreatquiescence").contains(name.toLowerCase(Locale.ROOT))) return;
         if (!words[4].equals("true") && !words[4].equals("false")) throw new IllegalArgumentException("Expected true or false");
         revoke();
         if (name.equalsIgnoreCase("OwnBook")) ownBook = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("BookVariety")) bookVariety = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseNullMove")) nullMove = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseLMR")) lateReductions = Boolean.parseBoolean(words[4]);
-        else quietChecks = Boolean.parseBoolean(words[4]);
+        else if (name.equalsIgnoreCase("UseQuietChecks")) quietChecks = Boolean.parseBoolean(words[4]);
+        else threatQuiescence = Boolean.parseBoolean(words[4]);
     }
 
     private Board position(String[] words) {
@@ -170,7 +173,7 @@ public final class UciEngine implements AutoCloseable {
             this.request = request;
             useBook = ownBook && !request.waitForStop();
             variety = bookVariety;
-            control = new SearchControl(result -> publish(this, result), request.roots(), new SearchOptions(nullMove, lateReductions, quietChecks));
+            control = new SearchControl(result -> publish(this, result), request.roots(), new SearchOptions(nullMove, lateReductions, quietChecks, threatQuiescence));
         }
     }
     private void start(Request request) {

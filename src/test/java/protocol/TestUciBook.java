@@ -21,14 +21,18 @@ class TestUciBook {
             engine.accept("setoption name UseNullMove value true");
             engine.accept("setoption name UseLMR value true");
             engine.accept("setoption name UseQuietChecks value true");
+            engine.accept("setoption name UseThreatQuiescence value true");
             engine.accept("go depth 1");
             engine.accept("setoption name UseLMR value invalid");
             jobs.remove().run();
-            assertEquals(List.of(new SearchOptions(true, true, true)), captured);
+            assertEquals(List.of(new SearchOptions(true, true, true, true)), captured);
             assertTrue(lines.stream().anyMatch(line -> line.startsWith("bestmove ")));
             engine.accept("go depth 1");
             engine.accept("setoption name UseLMR value false"); jobs.remove().run();
             assertEquals(1, captured.size(), "Revoked queued job must not run");
+            engine.accept("setoption name UseThreatQuiescence value false");
+            engine.accept("go depth 1"); jobs.remove().run();
+            assertFalse(captured.get(1).threatQuiescence());
         }
     }
     @Test void bookIsLegalDeterministicAndCanBeDisabledOrRestricted() {

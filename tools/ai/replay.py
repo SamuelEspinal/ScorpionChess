@@ -39,6 +39,8 @@ def main():
     parser.add_argument('--nodes', nargs='+', type=int, default=[50000, 250000, 1000000])
     parser.add_argument('--seconds', type=float, default=15)
     parser.add_argument('--quiet-checks', action='store_true', help='Enable the independently tested quiet-check candidate')
+    parser.add_argument('--threat-quiescence', action=argparse.BooleanOptionalAction, default=None,
+                        help='Override pawn/queen threat continuations; otherwise retain the JAR default')
     parser.add_argument('--null-move', action='store_true')
     parser.add_argument('--lmr', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
@@ -67,6 +69,11 @@ def main():
                     options['UseQuietChecks'] = args.quiet_checks
                 elif args.quiet_checks:
                     raise ValueError('This engine version does not support quiet-check comparisons')
+                if 'UseThreatQuiescence' in engine.options:
+                    options['UseThreatQuiescence'] = (engine.options['UseThreatQuiescence'].default
+                                                     if args.threat_quiescence is None else args.threat_quiescence)
+                elif args.threat_quiescence:
+                    raise ValueError('This engine version does not support threat-quiescence comparisons')
                 engine.configure(options)
                 result = engine.play(board, chess.engine.Limit(depth=64, nodes=budget, time=args.seconds), info=chess.engine.INFO_ALL)
                 if result.move not in board.legal_moves:
