@@ -194,11 +194,16 @@ public final class IterativeSearch {
         SearchResult execute(Board board) {
             cancelled();
             Move best = Move.MoveFactory.getNullMove();
+            int legalCount = 0;
+            boolean timedPlay = limits.maxNodes() == Long.MAX_VALUE && limits.maxMillis() != Long.MAX_VALUE;
             // Establish a legal fallback even when a tiny budget cannot finish depth one.
             for (Move move : board.currentPlayer().getLegalMoves()) {
                 cancelled();
-                if (!control.allows(move)) continue;
-                if (validate(move).getMoveStatus().isDone()) { best = move; break; }
+                if (validate(move).getMoveStatus().isDone()) {
+                    legalCount++;
+                    if (best == Move.MoveFactory.getNullMove() && control.allows(move)) best = move;
+                    if ((!timedPlay || legalCount > 1) && best != Move.MoveFactory.getNullMove()) break;
+                }
             }
             GameResult result = adjudicate(board);
             if (result.isTerminal()) {
@@ -206,6 +211,10 @@ public final class IterativeSearch {
                 return finish(Move.MoveFactory.getNullMove(), terminal(board, result, 0), 0, List.of(), TERMINAL);
             }
             if (best == Move.MoveFactory.getNullMove()) throw new IllegalArgumentException("No legal allowed root moves");
+            if (timedPlay && legalCount == 1 && !control.isStopped()) {
+                cancelled();
+                return finish(best, null, 0, List.of(), FORCED_MOVE);
+            }
             Integer score = null;
             int completed = 0;
             List<Move> pv = List.of();
