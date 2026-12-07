@@ -233,6 +233,10 @@ public final class IterativeSearch {
                     pv = value.line();
                     completed = depth;
                     if (control.hasListener()) control.publish(finish(best, score, completed, pv, DEPTH_LIMIT));
+                    if (timedPlay && winningMate(board, score, pv)) {
+                        reason = WINNING_MATE;
+                        break;
+                    }
                     if (depth < limits.maxDepth() && elapsed >= TimeUnit.MILLISECONDS.toNanos(limits.softMillis())) {
                         reason = SOFT_TIME_LIMIT;
                         break;
@@ -250,6 +254,24 @@ public final class IterativeSearch {
                     nullProbes, nullCutoffs, lmrProbes, lmrResearches);
         }
 
+        boolean winningMate(Board root, int score, List<Move> pv) {
+            int relative = root.currentPlayer().getAlliance().isWhite() ? score : -score;
+            if (relative < engine.config.EvaluationConfig.MATE_SCORE || pv.isEmpty()) return false;
+            Board cursor = root;
+            for (int i = 0; i < pv.size(); i++) {
+                check();
+                Move move = pgn.PgnCodec.rebind(cursor, pv.get(i));
+                var transition = validate(move);
+                if (!transition.getMoveStatus().isDone()) return false;
+                cursor = transition.getToBoard();
+                GameResult result = GameResult.forSearchContinuation(cursor);
+                if (result.isTerminal()) return i == pv.size() - 1 && result.reason() == GameResult.Reason.CHECKMATE
+                        && result.winner() == root.currentPlayer().getAlliance();
+            }
+            return false;
+        }
+
+        // Returns only after the full window or all aspiration failures have been resolved.
         Value iteration(Board board, int depth, Integer previousScore, List<Move> pv) {
             if (!aspirationEnabled || previousScore == null || depth < engine.config.SearchPolicyConfig.ASPIRATION_MIN_DEPTH
                     || Math.abs(previousScore) >= engine.config.EvaluationConfig.MATE_SCORE) {

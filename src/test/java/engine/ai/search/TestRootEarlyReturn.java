@@ -34,6 +34,25 @@ class TestRootEarlyReturn {
         assertEquals(1, result.completedDepth());
         assertEquals("e2e4", CoordinateMoveCodec.encode(result.move()));
     }
+    @Test void completedWinningMateStopsBothColoursWithMatePrecedenceOverClaims() {
+        for (String fen : new String[]{"k7/8/1QK5/8/8/8/8/8 w - - 100 51",
+                "8/8/8/8/8/1qk5/8/K7 b - - 100 51"}) {
+            Board board = FenUtilities.createGameFromFEN(fen);
+            var result = new IterativeSearch().search(board, new SearchLimits(8, Long.MAX_VALUE, 30000));
+            assertEquals(SearchResult.StopReason.WINNING_MATE, result.stopReason());
+            assertEquals(1, result.completedDepth());
+            Board child = board.currentPlayer().makeMove(result.move()).getToBoard();
+            assertEquals(engine.board.GameResult.Reason.CHECKMATE, engine.board.GameResult.forSearchContinuation(child).reason());
+            var analysis = new IterativeSearch().search(board, new SearchLimits(2, 10000, 30000));
+            assertEquals(2, analysis.completedDepth());
+        }
+    }
+    @Test void futureFiftyMoveClaimIsNotAWinningMate() {
+        Board board = FenUtilities.createGameFromFEN("6k1/8/8/8/8/8/8/6KR w - - 99 51");
+        var result = new IterativeSearch().search(board, new SearchLimits(2, Long.MAX_VALUE, 30000));
+        assertEquals(0, result.score());
+        assertEquals(SearchResult.StopReason.DEPTH_LIMIT, result.stopReason());
+    }
 }
 
 
