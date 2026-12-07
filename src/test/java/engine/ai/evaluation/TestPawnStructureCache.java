@@ -162,7 +162,20 @@ class TestPawnStructureCache {
         Random random = new Random(1206);
         for (int ply = 0; ply < 100; ply++) {
             var facts = cache.get(board);
-            assertEquals(evaluator.breakdown(board, 0), evaluator.breakdown(board, 0, facts));
+            var details = evaluator.breakdown(board, 0, facts);
+            assertEquals(evaluator.breakdown(board, 0), details);
+            for (var player : List.of(board.whitePlayer(), board.blackPlayer())) {
+                var side = player.getAlliance().isWhite() ? details.white() : details.black();
+                assertEquals(PassedPawnAnalyzer.score(player), side.passedPawns());
+                assertEquals(KingPawnDistanceAnalyzer.score(player), side.pawnKingDistance());
+                assertEquals(PassedPawnPathAnalyzer.score(player), side.pawnPath());
+                int positioning = 0;
+                for (Piece piece : player.getActivePieces()) {
+                    positioning += piece.getPieceType() == Piece.PieceType.KING
+                            ? KingPositionEvaluator.bonus(board, piece) : piece.locationBonus();
+                }
+                assertEquals(positioning, side.positioning());
+            }
             Board current = board;
             var legal = current.currentPlayer().getLegalMoves().stream()
                     .filter(move -> current.currentPlayer().makeMove(move).getMoveStatus().isDone()).toList();

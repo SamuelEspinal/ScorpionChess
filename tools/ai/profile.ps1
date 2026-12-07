@@ -1,4 +1,4 @@
-param([string]$Label = 'current', [string]$Version = '1.0.1')
+param([string]$Label = 'current', [string]$Version = '1.2.0')
 $ErrorActionPreference = 'Stop'
 if ($Label -notmatch '^[a-zA-Z0-9-]+$') { throw 'Use a simple report label.' }
 $repoPath = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent

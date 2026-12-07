@@ -14,8 +14,12 @@ public final class PassedPawnAnalyzer {
     }
 
     static int score(Player player, PawnStructureCache.Facts facts) {
+        return score(player, facts, KingPositionEvaluator.phase(player.getCurrentBoard()));
+    }
+
+    static int score(Player player, PawnStructureCache.Facts facts, int phase) {
         if (facts != null && facts.side(player.getAlliance()).passers() == 0) return 0;
-        int score = 0, phase = KingPositionEvaluator.phase(player.getCurrentBoard());
+        int score = 0;
         boolean white = player.getAlliance().isWhite();
         for (Piece pawn : player.getActivePieces()) {
             if (!isEligible(player, pawn, facts)) continue;

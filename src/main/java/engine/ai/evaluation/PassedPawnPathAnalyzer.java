@@ -15,9 +15,13 @@ public final class PassedPawnPathAnalyzer {
     }
 
     static int score(Player player, PawnStructureCache.Facts facts) {
+        return score(player, facts, KingPositionEvaluator.phase(player.getCurrentBoard()));
+    }
+
+    static int score(Player player, PawnStructureCache.Facts facts, int phase) {
         if (facts != null && facts.side(player.getAlliance()).passers() == 0) return 0;
         Board board = player.getCurrentBoard();
-        int phase = KingPositionEvaluator.phase(board), score = 0;
+        int score = 0;
         if (phase == FULL) return 0;
         for (Piece pawn : player.getActivePieces()) {
             if (!PassedPawnAnalyzer.isEligible(player, pawn, facts)) continue;

@@ -24,11 +24,14 @@ public final class KingPositionEvaluator {
     }
 
     public static int bonus(Board board, Piece king) {
+        return bonus(king, phase(board));
+    }
+
+    static int bonus(Piece king, int phase) {
         if (king.getPieceType() != Piece.PieceType.KING) {
             throw new IllegalArgumentException("Expected a king");
         }
         int square = king.getPiecePosition();
-        int phase = phase(board);
         return (EvaluationConfig.kingMiddlegameSquare(king.getPieceAlliance().isWhite(), square) * phase + king.locationBonus() * (FULL - phase)) / FULL;
     }
 }
