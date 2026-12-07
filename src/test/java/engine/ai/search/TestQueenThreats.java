@@ -88,6 +88,20 @@ class TestQueenThreats {
         assertEquals(uncached.move(), cached.move());
     }
 
+    @Test void theRookGrabStaysWorseAtTheDeeperCompletedHorizonForBothColours() {
+        for (boolean reflected : List.of(false, true)) {
+            Board board = recorded(reflected);
+            var limits = new SearchLimits(6, 1000000, 1);
+            String grab = reflected ? "c7a8" : "c2a1", check = reflected ? "c7d5" : "c2d4";
+            var greedy = search(true, 16384).search(board, limits, new SearchControl(null, Set.of(grab)));
+            var safer = search(true, 16384).search(board, limits, new SearchControl(null, Set.of(check)));
+            assertEquals(SearchResult.StopReason.DEPTH_LIMIT, greedy.stopReason());
+            assertEquals(SearchResult.StopReason.DEPTH_LIMIT, safer.stopReason());
+            int sign = board.currentPlayer().getAlliance().isWhite() ? 1 : -1;
+            assertTrue(sign * safer.score() > sign * greedy.score(), "The completed six-ply comparison must reject the greedy line");
+        }
+    }
+
     @Test void interruptedSearchRetainsTheLastCompleteIteration() {
         Board board = play(recorded(false), "c2a1", "f3f4");
         var first = search(true, 16384).search(board, new SearchLimits(1, 1000000, 1));

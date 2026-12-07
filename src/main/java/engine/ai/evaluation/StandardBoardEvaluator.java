@@ -96,7 +96,7 @@ public final class StandardBoardEvaluator
             bishopColors |= bishopColor(piece);
         }
         return new SideScore(material, positioning, bishopColors == 3 ? BISHOP_PAIR_BONUS : 0,
-                mobility(player), kingThreats(player), attacks(player),
+                mobility(player, phase), kingThreats(player), attacks(player),
                 PawnStructureAnalyzer.get().pawnStructureScore(player, facts), kingSafety(player), PawnShieldAnalyzer.score(player), RookStructureAnalyzer.score(player),
                 PassedPawnAnalyzer.score(player, facts, phase), KingPawnDistanceAnalyzer.score(player, facts, phase), PassedPawnPathAnalyzer.score(player, facts, phase), PawnRaceAnalyzer.score(player, phase), 0);
     }
@@ -133,7 +133,7 @@ public final class StandardBoardEvaluator
 
         //GamePhase gamePhase = determineGamePhase(player);
 
-        return  mobility(player) +
+        return  mobility(player, phase) +
                 kingThreats(player) +
                 attacks(player) +
                 pieceEvaluations(player, phase) +
@@ -189,8 +189,8 @@ public final class StandardBoardEvaluator
         return piece.getPieceType() == Piece.PieceType.KING ? KingPositionEvaluator.bonus(piece, phase) : piece.locationBonus();
     }
 
-    private static int mobility(final Player player) {
-        return MobilityAnalyzer.score(player);
+    private static int mobility(final Player player, int phase) {
+        return MobilityAnalyzer.score(player, phase);
     }
 
     private static int kingThreats(final Player player) {

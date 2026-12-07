@@ -5,18 +5,42 @@ import engine.board.Move;
 import engine.pieces.Piece;
 import static engine.config.EvaluationConfig.Mobility.*;
 
-/** Weighted N/B/R/Q activity excluding own-king exposure and, optionally, enemy pawn control. */
+/** Safe N/B/R/Q destinations, with capped penalties for restricted rooks. */
 public final class MobilityAnalyzer {
     private static final int[][] KNIGHT_STEPS = {{-2,-1}, {-2,1}, {-1,-2}, {-1,2}, {1,-2}, {1,2}, {2,-1}, {2,1}};
 
     private MobilityAnalyzer() {}
 
     public static int score(Player player) {
-        int score = 0;
+        return score(player, KingPositionEvaluator.phase(player.getCurrentBoard()));
+    }
+
+    static int score(Player player, int phase) {
+        return score(player, phase, ROOK_RESTRICTED_PENALTY);
+    }
+
+    static int scoreWithRestriction(Player player, int restrictedWeight) {
+        return score(player, KingPositionEvaluator.phase(player.getCurrentBoard()), restrictedWeight);
+    }
+
+    private static int score(Player player, int phase, int restrictedWeight) {
+        if (restrictedWeight < 0) throw new IllegalArgumentException("Negative rook restriction weight");
+        int score = 0, scale = Math.min(ROOK_RESTRICTION_PHASE_SPAN, Math.max(0, engine.config.EvaluationConfig.Phase.FULL - phase));
+        // Check evasions temporarily suppress mobility; they do not establish that a rook is trapped.
+        byte[] rookMobility = restrictedWeight == 0 || scale == 0 || player.isInCheck() ? null : new byte[64];
         for (Move move : player.getLegalMoves()) {
             int weight = weight(move.getMovedPiece());
             if (weight != 0 && (!EXCLUDE_ENEMY_PAWN_ATTACKS || isPawnSafeDestination(player, move))
-                    && isLegalPieceMove(player, move)) score += weight;
+                    && isLegalPieceMove(player, move)) {
+                score += weight;
+                if (rookMobility != null && move.getMovedPiece().getPieceType() == Piece.PieceType.ROOK
+                        && rookMobility[move.getCurrentCoordinate()] < ROOK_RESTRICTED_TARGET) rookMobility[move.getCurrentCoordinate()]++;
+            }
+        }
+        if (rookMobility != null) for (Piece piece : player.getActivePieces()) {
+            if (piece.getPieceType() == Piece.PieceType.ROOK) {
+                score -= (ROOK_RESTRICTED_TARGET - rookMobility[piece.getPiecePosition()]) * restrictedWeight * scale / ROOK_RESTRICTION_PHASE_SPAN;
+            }
         }
         return score;
     }

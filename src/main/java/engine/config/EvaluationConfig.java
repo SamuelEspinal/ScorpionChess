@@ -34,6 +34,9 @@ public final class EvaluationConfig {
     public static final class Mobility {
         private Mobility() {}
         public static final int KNIGHT = 4, BISHOP = 4, ROOK = 2, QUEEN = 1;
+        // Per rook, charge each missing safe destination below three; maximum penalty = 75.
+        // Zero at full material; reach full weight after eight phase units leave the board.
+        public static final int ROOK_RESTRICTED_TARGET = 3, ROOK_RESTRICTED_PENALTY = 25, ROOK_RESTRICTION_PHASE_SPAN = 8;
         public static final boolean EXCLUDE_ENEMY_PAWN_ATTACKS = true; // Includes pinned-pawn control; evaluation only, never search pruning.
     }
 

@@ -12,6 +12,8 @@ import org.junit.jupiter.api.DynamicTest;
 import pgn.FenUtilities;
 import java.util.List;
 import java.util.Random;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 import static testsupport.ChessFixtures.*;
@@ -62,6 +64,7 @@ class TestMobilityAnalyzer {
         Move castle = move(board, "e1g1");
         assertTrue(castle.isCastlingMove());
         assertFalse(MobilityAnalyzer.isLegalPieceMove(board.whitePlayer(), castle));
+        assertEquals(16, MobilityAnalyzer.scoreWithRestriction(Board.createStandardBoard().whitePlayer(), 0));
         assertEquals(16, MobilityAnalyzer.score(Board.createStandardBoard().whitePlayer()));
     }
 
@@ -127,6 +130,7 @@ class TestMobilityAnalyzer {
             Board reference = side == board.currentPlayer().getAlliance() ? board : builder.setMoveMaker(side).build();
             Player player = side.choosePlayerByAlliance(board.whitePlayer(), board.blackPlayer());
             int expected = 0;
+            Map<Integer, Integer> rookDestinations = new HashMap<>();
             for (Move move : reference.currentPlayer().getLegalMoves()) {
                 Piece.PieceType type = move.getMovedPiece().getPieceType();
                 if (type == Piece.PieceType.PAWN || type == Piece.PieceType.KING) continue;
@@ -137,13 +141,22 @@ class TestMobilityAnalyzer {
                         .filter(p -> p.getPieceAlliance() != side && p.getPieceType() == Piece.PieceType.PAWN)
                         .anyMatch(p -> move.getDestinationCoordinate() / 8 == p.getPiecePosition() / 8 + p.getPieceAlliance().getDirection()
                                 && Math.abs(move.getDestinationCoordinate() % 8 - p.getPiecePosition() % 8) == 1);
-                if (legal && (!Mobility.EXCLUDE_ENEMY_PAWN_ATTACKS || !pawnControlled)) expected += switch (type) {
-                    case KNIGHT -> Mobility.KNIGHT;
-                    case BISHOP -> Mobility.BISHOP;
-                    case ROOK -> Mobility.ROOK;
-                    case QUEEN -> Mobility.QUEEN;
-                    default -> 0;
-                };
+                if (legal && (!Mobility.EXCLUDE_ENEMY_PAWN_ATTACKS || !pawnControlled)) {
+                    if (type == Piece.PieceType.ROOK) rookDestinations.merge(move.getCurrentCoordinate(), 1, Integer::sum);
+                    expected += switch (type) {
+                        case KNIGHT -> Mobility.KNIGHT;
+                        case BISHOP -> Mobility.BISHOP;
+                        case ROOK -> Mobility.ROOK;
+                        case QUEEN -> Mobility.QUEEN;
+                        default -> 0;
+                    };
+                }
+            }
+            if (!reference.currentPlayer().isInCheck()) for (Piece piece : reference.currentPlayer().getActivePieces()) {
+                if (piece.getPieceType() == Piece.PieceType.ROOK) expected -= Math.max(0,
+                        Mobility.ROOK_RESTRICTED_TARGET - rookDestinations.getOrDefault(piece.getPiecePosition(), 0)) * Mobility.ROOK_RESTRICTED_PENALTY
+                        * Math.min(Mobility.ROOK_RESTRICTION_PHASE_SPAN, engine.config.EvaluationConfig.Phase.FULL - KingPositionEvaluator.phase(reference))
+                        / Mobility.ROOK_RESTRICTION_PHASE_SPAN;
             }
             assertEquals(expected, MobilityAnalyzer.score(player), side.toString());
         }
