@@ -39,6 +39,24 @@ class TestUciEngine {
         }
     }
 
+    @Test void guardedClockIsCapturedPerRequestAndDoesNotAlterMovetime() {
+        List<SearchLimits> seen = new ArrayList<>();
+        try (Rig rig = new Rig((board, limits, control) -> {
+            seen.add(limits);
+            control.requestStop();
+            return new IterativeSearch().search(board, limits, control);
+        })) {
+            rig.command("setoption name UseGuardedClock value true");
+            rig.command("go wtime 300000 btime 300000 winc 3000 binc 3000");
+            rig.run();
+            assertEquals(TimeManagement.allocate(64, Long.MAX_VALUE, 300000, 3000, 0, true), seen.get(0));
+            rig.command("go movetime 20");
+            rig.run();
+            assertFalse(seen.get(1).guardedClock());
+            assertTrue(rig.lines.stream().anyMatch(line -> line.startsWith("info string timing ")));
+        }
+    }
+
     @Test void positionIsTransactionalIncludingUnderpromotionCastlingAndEnPassant() {
         try (Rig rig = new Rig()) {
             rig.command("position startpos moves e2e4 e7e5 g1f3");

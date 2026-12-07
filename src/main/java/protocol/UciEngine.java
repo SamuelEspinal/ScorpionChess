@@ -23,6 +23,7 @@ public final class UciEngine implements AutoCloseable {
     private boolean ownBook, bookVariety = engine.config.OpeningBookConfig.WEIGHTED_VARIETY;
     private boolean nullMove = engine.config.SearchPolicyConfig.NULL_MOVE_ENABLED, lateReductions = engine.config.SearchPolicyConfig.LMR_ENABLED;
     private boolean threatQuiescence = engine.config.SearchPolicyConfig.THREAT_QUIESCENCE_ENABLED;
+    private boolean guardedClock;
     private boolean quietChecks = engine.config.SearchPolicyConfig.QUIET_CHECKS_ENABLED;
     private Board board = Board.createStandardBoard();
     private Job active;
@@ -69,6 +70,7 @@ public final class UciEngine implements AutoCloseable {
                     emit("option name UseLMR type check default " + engine.config.SearchPolicyConfig.LMR_ENABLED);
                     emit("option name UseThreatQuiescence type check default " + engine.config.SearchPolicyConfig.THREAT_QUIESCENCE_ENABLED);
                     emit("option name UseQuietChecks type check default " + engine.config.SearchPolicyConfig.QUIET_CHECKS_ENABLED);
+                    emit("option name UseGuardedClock type check default false");
                     emit("uciok");
                 }
                 case "setoption" -> option(words);
@@ -87,7 +89,7 @@ public final class UciEngine implements AutoCloseable {
     private void option(String[] words) {
         if (words.length != 5 || !words[1].equals("name") || !words[3].equals("value")) return;
         String name = words[2];
-        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr", "usequietchecks", "usethreatquiescence").contains(name.toLowerCase(Locale.ROOT))) return;
+        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr", "usequietchecks", "usethreatquiescence", "useguardedclock").contains(name.toLowerCase(Locale.ROOT))) return;
         if (!words[4].equals("true") && !words[4].equals("false")) throw new IllegalArgumentException("Expected true or false");
         revoke();
         if (name.equalsIgnoreCase("OwnBook")) ownBook = Boolean.parseBoolean(words[4]);
@@ -95,6 +97,7 @@ public final class UciEngine implements AutoCloseable {
         else if (name.equalsIgnoreCase("UseNullMove")) nullMove = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseLMR")) lateReductions = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseQuietChecks")) quietChecks = Boolean.parseBoolean(words[4]);
+        else if (name.equalsIgnoreCase("UseGuardedClock")) guardedClock = Boolean.parseBoolean(words[4]);
         else threatQuiescence = Boolean.parseBoolean(words[4]);
     }
 
@@ -156,10 +159,12 @@ public final class UciEngine implements AutoCloseable {
         SearchLimits limits;
         if (!infinite && values.containsKey("movetime")) limits = new SearchLimits(depth, nodes, values.get("movetime"));
         else if (!infinite && remaining != null) limits = TimeManagement.allocate(depth, nodes, remaining,
-                values.getOrDefault(white ? "winc" : "binc", 0L), (int) Math.min(Integer.MAX_VALUE, values.getOrDefault("movestogo", 0L)));
+                values.getOrDefault(white ? "winc" : "binc", 0L), (int) Math.min(Integer.MAX_VALUE, values.getOrDefault("movestogo", 0L)), guardedClock);
         else limits = new SearchLimits(depth, nodes, Long.MAX_VALUE);
         boolean bounded = values.containsKey("depth") || values.containsKey("nodes") || values.containsKey("mate")
                 || values.containsKey("movetime") || remaining != null;
+        emit("info string timing_input limits=" + values + " guarded=" + limits.guardedClock()
+                + " fen=" + FenUtilities.createFENFromGame(board));
         return new Request(limits, roots, infinite || !bounded);
     }
 
@@ -258,6 +263,14 @@ public final class UciEngine implements AutoCloseable {
         result.principalVariation().forEach(move -> pv.add(CoordinateMoveCodec.encode(move)));
         emit("info depth " + result.completedDepth() + score + " nodes " + result.nodes() + " time " + result.elapsedMillis()
                 + (pv.length() == 0 ? "" : " pv " + pv));
+        SearchTiming timing = result.timing();
+        emit("info string timing soft_ms=" + timing.softMillis() + " hard_ms=" + timing.hardMillis()
+                + " prep_ns=" + timing.preparationNanos() + " abandoned_ns=" + timing.abandonedNanos()
+                + " forecast_ns=" + timing.forecastNanos() + " gc_process_ms=" + timing.gcMillis());
+        for (SearchTiming.Iteration iteration : timing.iterations()) {
+            emit("info string iteration depth=" + iteration.depth() + " ns=" + iteration.nanos()
+                    + " nodes=" + iteration.nodes() + " completed=" + iteration.completed());
+        }
         emit("info string search stop=" + result.stopReason() + " pvs=" + result.pvsProbes() + "/" + result.pvsResearches()
                 + " null=" + result.nullProbes() + "/" + result.nullCutoffs() + " lmr=" + result.lmrProbes() + "/" + result.lmrResearches());
     }

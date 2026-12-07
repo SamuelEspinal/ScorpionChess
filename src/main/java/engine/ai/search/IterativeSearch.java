@@ -104,6 +104,9 @@ public final class IterativeSearch {
     private final class Run {
         final SearchLimits limits;
         final long started = clock.getAsLong();
+        final List<SearchTiming.Iteration> timings = new ArrayList<>();
+        final long gcStarted = gcMillis();
+        long preparation, abandoned, forecast;
         long nodes, pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh;
         long nullProbes, nullCutoffs, lmrProbes, lmrResearches;
         int restrictedSearch, syntheticSearch;
@@ -206,6 +209,7 @@ public final class IterativeSearch {
                 }
             }
             GameResult result = adjudicate(board);
+            preparation = clock.getAsLong() - started;
             if (result.isTerminal()) {
                 cancelled();
                 return finish(Move.MoveFactory.getNullMove(), terminal(board, result, 0), 0, List.of(), TERMINAL);
@@ -220,6 +224,7 @@ public final class IterativeSearch {
             List<Move> pv = List.of();
             SearchResult.StopReason reason = DEPTH_LIMIT;
             for (int depth = 1; depth <= limits.maxDepth(); depth++) {
+                long iterationStarted = clock.getAsLong(), nodesStarted = nodes;
                 try {
                     Value value = iteration(board, depth, score, pv);
                     // Do not publish an iteration that completed after its deadline.
@@ -228,6 +233,10 @@ public final class IterativeSearch {
                     if (elapsed >= TimeUnit.MILLISECONDS.toNanos(limits.maxMillis())) {
                         throw new BudgetStop(TIME_LIMIT);
                     }
+                    timings.add(new SearchTiming.Iteration(depth, clock.getAsLong() - iterationStarted, nodes - nodesStarted, true));
+                    forecast = DepthForecast.next(timings);
+                    boolean stable = score != null && Math.abs((long) score - value.score()) <= 25
+                            && !pv.isEmpty() && pv.get(0).equals(value.line().get(0));
                     best = value.line().get(0);
                     score = value.score();
                     pv = value.line();
@@ -237,21 +246,40 @@ public final class IterativeSearch {
                         reason = WINNING_MATE;
                         break;
                     }
+                    if (depth < limits.maxDepth() && timedPlay && limits.guardedClock() && depth >= 4 && stable
+                            && !board.currentPlayer().isInCheck() && Math.abs(score) < engine.config.EvaluationConfig.MATE_SCORE
+                            && DepthForecast.exceeds(elapsed, forecast, TimeUnit.MILLISECONDS.toNanos(limits.softMillis()))) {
+                        reason = NEXT_DEPTH_FORECAST;
+                        break;
+                    }
                     if (depth < limits.maxDepth() && elapsed >= TimeUnit.MILLISECONDS.toNanos(limits.softMillis())) {
                         reason = SOFT_TIME_LIMIT;
                         break;
                     }
-                } catch (BudgetStop stop) { reason = stop.reason; break; }
+                } catch (BudgetStop stop) {
+                    abandoned = clock.getAsLong() - iterationStarted;
+                    timings.add(new SearchTiming.Iteration(depth, abandoned, nodes - nodesStarted, false));
+                    reason = stop.reason;
+                    break;
+                }
             }
             cancelled();
             return finish(best, score, completed, pv, reason);
+        }
+
+        long gcMillis() {
+            long total = 0;
+            for (var bean : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) total += Math.max(0, bean.getCollectionTime());
+            return total;
         }
 
         SearchResult finish(Move move, Integer score, int depth, List<Move> pv, SearchResult.StopReason reason) {
             return new SearchResult(move, score, depth, nodes,
                     TimeUnit.NANOSECONDS.toMillis(clock.getAsLong() - started), pv, reason,
                     cacheHits, cacheCutoffs, table == null ? 0 : table.size(), pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh,
-                    nullProbes, nullCutoffs, lmrProbes, lmrResearches);
+                    nullProbes, nullCutoffs, lmrProbes, lmrResearches,
+                    new SearchTiming(preparation, abandoned, forecast, limits.softMillis(), limits.maxMillis(),
+                            Math.max(0, gcMillis() - gcStarted), timings));
         }
 
         boolean winningMate(Board root, int score, List<Move> pv) {
@@ -259,7 +287,8 @@ public final class IterativeSearch {
             if (relative < engine.config.EvaluationConfig.MATE_SCORE || pv.isEmpty()) return false;
             Board cursor = root;
             for (int i = 0; i < pv.size(); i++) {
-                check();
+                cancelled();
+                if (control.isStopped()) return false;
                 Move move = pgn.PgnCodec.rebind(cursor, pv.get(i));
                 var transition = validate(move);
                 if (!transition.getMoveStatus().isDone()) return false;
