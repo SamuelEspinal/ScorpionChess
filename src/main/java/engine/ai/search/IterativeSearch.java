@@ -123,10 +123,16 @@ public final class IterativeSearch {
         }
 
         GameResult adjudicate(Board board) {
-            return profiler == null ? resultFor(board)
-                    : profiler.measure(SearchProfiler.Metric.TERMINAL, () -> resultFor(board));
+            return adjudicate(board, 0);
         }
-        GameResult resultFor(Board board) { return syntheticSearch == 0 ? GameResult.forBoard(board) : GameResult.forSearchWithoutHistory(board); }
+        GameResult adjudicate(Board board, int ply) {
+            return profiler == null ? resultFor(board, ply)
+                    : profiler.measure(SearchProfiler.Metric.TERMINAL, () -> resultFor(board, ply));
+        }
+        GameResult resultFor(Board board, int ply) {
+            if (syntheticSearch != 0) return GameResult.forSearchWithoutHistory(board);
+            return ply == 0 ? GameResult.forBoard(board) : GameResult.forSearchContinuation(board);
+        }
 
         int evaluate(Board board, GameResult result) {
             if (profiler != null) return profiler.measure(SearchProfiler.Metric.EVALUATION, () -> evaluateKnown(board, result));
@@ -257,7 +263,7 @@ public final class IterativeSearch {
         Value full(Board board, int depth, int alpha, int beta, int ply, List<Move> previousPv) {
             if (depth == 0) return quiet(board, alpha, beta, ply, 8, 0);
             visit();
-            GameResult result = adjudicate(board);
+            GameResult result = adjudicate(board, ply);
             if (result.isTerminal()) return new Value(terminal(board, result, ply), List.of());
             int originalAlpha = alpha, originalBeta = beta;
             boolean cacheAllowed = table != null && restrictedSearch == 0;
@@ -362,7 +368,7 @@ public final class IterativeSearch {
 
         Value quiet(Board board, int alpha, int beta, int ply, int remaining, int qply) {
             visit();
-            GameResult result = adjudicate(board);
+            GameResult result = adjudicate(board, ply);
             if (result.isTerminal()) return new Value(terminal(board, result, ply), List.of());
             boolean checked = board.currentPlayer().isInCheck();
             // Abort this iteration rather than score an unresolved check at the hard safety cap.

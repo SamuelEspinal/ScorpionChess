@@ -4,12 +4,41 @@ import chess
 import chess.engine
 import chess.pgn
 import io
-from match import play_game, score_result, statistics
+from match import play_game, played_outcome, score_result, statistics
 
 
 class MatchTests(unittest.TestCase):
     specs = [{'name': 'Candidate'}, {'name': 'Reference'}]
     settings = dict(initial_seconds=30, increment_seconds=.1, max_plies=2)
+
+    def test_optional_intended_move_repetition_does_not_end_a_game_early(self):
+        moves = ['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1']
+        board = chess.Board()
+        for move in moves:
+            board.push_uci(move)
+        self.assertTrue(board.can_claim_threefold_repetition())
+        self.assertFalse(board.is_repetition(3))
+        self.assertIsNone(played_outcome(board))
+        board.push_uci('f6g8')
+        self.assertEqual(chess.Termination.THREEFOLD_REPETITION, played_outcome(board).termination)
+        class Declines:
+            def play(self, *args, **kwargs):
+                return chess.engine.PlayResult(chess.Move.from_uci('e7e5'), None)
+        game, row = play_game([Declines(), Declines()], self.specs, dict(name='decline', moves=moves),
+                             True, dict(self.settings, max_plies=1), 0, 1)
+        self.assertEqual('*', row['result'])
+        self.assertEqual(1, len(row['moves']))
+
+    def test_fifty_move_claim_must_have_occurred_and_mate_takes_priority(self):
+        board = chess.Board('6k1/8/8/8/8/8/P7/6KR w - - 99 51')
+        self.assertTrue(board.can_claim_fifty_moves())
+        self.assertIsNone(played_outcome(board))
+        board.push_uci('a2a3')
+        self.assertIsNone(played_outcome(board))
+        board = chess.Board('6k1/8/8/8/8/8/P7/6KR w - - 100 51')
+        self.assertEqual(chess.Termination.FIFTY_MOVES, played_outcome(board).termination)
+        mate = chess.Board('k7/1Q6/2K5/8/8/8/8/8 b - - 100 51')
+        self.assertEqual(chess.Termination.CHECKMATE, played_outcome(mate).termination)
 
     def test_score_perspective_and_unfinished_exclusion(self):
         self.assertEqual(1, score_result('0-1', False))

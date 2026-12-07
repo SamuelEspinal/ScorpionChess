@@ -65,6 +65,18 @@ def statistics(rows):
                         'Null Elo at score 0/1 means unbounded. Not absolute Elo, SPRT or proof of improvement.')
 
 
+def played_outcome(board):
+    outcome = board.outcome(claim_draw=False)
+    if outcome:
+        return outcome
+    # Claim completed positions uniformly; never force an optional claim based on an unchosen future move.
+    if board.is_fifty_moves():
+        return chess.Outcome(chess.Termination.FIFTY_MOVES, None)
+    if board.is_repetition(3):
+        return chess.Outcome(chess.Termination.THREEFOLD_REPETITION, None)
+    return None
+
+
 def play_game(engines, specs, opening, candidate_white, settings, pair, number):
     board = chess.Board(opening.get('fen', chess.STARTING_FEN))
     for move in opening.get('moves', []):
@@ -79,7 +91,7 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
     reason, result = 'maximum plies (unfinished)', '*'
     game_id = object()  # python-chess sends ucinewgame when this identity changes.
     for ply in range(settings.get('max_plies', 240)):
-        outcome = board.outcome(claim_draw=True)
+        outcome = played_outcome(board)
         if outcome:
             reason, result = outcome.termination.name.lower(), outcome.result()
             break
@@ -117,7 +129,7 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
         node = record_move(node, answer.move, info, elapsed, clocks[side])
         board.push(answer.move)
     else:
-        if (outcome := board.outcome(claim_draw=True)):
+        if (outcome := played_outcome(board)):
             reason, result = outcome.termination.name.lower(), outcome.result()
     game.headers.update(Result=result, Termination=reason)
     row = dict(game=number, pair=pair, opening=opening['name'], candidate_white=candidate_white,
@@ -135,7 +147,8 @@ def run(config, output):
         raise ValueError('Invalid clocks/ply cap')
     manifest = dict(config=config, engines=[fingerprint(spec) for spec in specs],
                     timestamp=datetime.now(timezone.utc).isoformat(), python_chess=chess.__version__,
-                    policy='Paired openings with colours reversed; independent rules; maximum plies unfinished, never a draw.')
+                    policy='Paired colours; independent rules; completed threefold/50-move positions claimed uniformly; '
+                           'optional intended-move claims never forced; maximum plies unfinished.')
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     rows = []
     with (output / 'games.pgn').open('w', encoding='utf-8') as pgn, (output / 'games.jsonl').open('w', encoding='utf-8') as data:

@@ -28,10 +28,17 @@ public record GameResult(Reason reason, Alliance winner) {
         return adjudicate(board, true);
     }
 
+    /** Future search transitions permit a draw claim by the intended mover or the opponent after the move. */
+    public static GameResult forSearchContinuation(Board board) { return adjudicate(board, true, true); }
+
     /** Hypothetical null-search domain only: retain mate/stalemate/material, exclude synthetic draw history. */
     public static GameResult forSearchWithoutHistory(Board board) { return adjudicate(board, false); }
 
     private static GameResult adjudicate(Board board, boolean historyDraws) {
+        return adjudicate(board, historyDraws, false);
+    }
+
+    private static GameResult adjudicate(Board board, boolean historyDraws, boolean claimable) {
         boolean hasMove = board.currentPlayer().getLegalMoves().stream()
                 .anyMatch(m -> board.currentPlayer().makeMove(m).getMoveStatus().isDone());
         if (!hasMove) {
@@ -42,9 +49,12 @@ public record GameResult(Reason reason, Alliance winner) {
         if (insufficientMaterial(board)) return new GameResult(Reason.INSUFFICIENT_MATERIAL, null);
         if (!historyDraws) return ongoing();
         if (board.getHalfMoveClock() >= 150) return new GameResult(Reason.SEVENTY_FIVE_MOVE, null);
-        if (board.getHalfMoveClock() >= 16 && PositionKey.occurrences(board) >= 5) {
+        int repetitions = board.getHalfMoveClock() >= (claimable ? 8 : 16) ? PositionKey.occurrences(board) : 1;
+        if (repetitions >= 5) {
             return new GameResult(Reason.FIVEFOLD_REPETITION, null);
         }
+        if (claimable && board.getHalfMoveClock() >= 100) return new GameResult(Reason.FIFTY_MOVE_CLAIM, null);
+        if (claimable && repetitions >= 3) return new GameResult(Reason.THREEFOLD_CLAIM, null);
         return ongoing();
     }
 
