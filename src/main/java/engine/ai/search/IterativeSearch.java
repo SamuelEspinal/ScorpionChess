@@ -393,8 +393,6 @@ public final class IterativeSearch {
             Map<Move, Integer> exchanges = exchangeScores(board, transitions);
             List<Move> moves = profiler == null ? ordered(board, exchanges)
                     : profiler.measure(SearchProfiler.Metric.ORDERING, () -> ordered(board, exchanges));
-            if (threatLine && !checked) moves = moves.stream().sorted(Comparator.comparingInt((Move move) ->
-                    QueenThreats.priority(move, queenThreat)).reversed()).toList();
             for (Move move : moves) {
                 check();
                 boolean quietCheck = !checked && QuietMoveOrdering.isQuiet(move);

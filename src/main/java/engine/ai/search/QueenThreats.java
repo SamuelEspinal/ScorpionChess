@@ -32,11 +32,6 @@ final class QueenThreats {
         return context;
     }
 
-    static int priority(Move move, boolean queenThreat) {
-        if (QuietMoveOrdering.isQuiet(move) && CheckingMoves.mightGiveCheck(move)) return 2;
-        return queenThreat && move.getMovedPiece().getPieceType() == Piece.PieceType.QUEEN ? 1 : 0;
-    }
-
     static boolean newAttack(Board board) {
         Move previous = board.getTransitionMove();
         if (previous == Move.MoveFactory.getNullMove()) return false;
