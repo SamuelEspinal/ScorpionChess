@@ -1,61 +1,40 @@
 package engine.ai.search;
 
-import engine.board.Board;
 import engine.board.Move;
 import engine.player.MoveTransition;
-import engine.pieces.Piece;
-import java.util.Comparator;
+import engine.player.Player;
 import java.util.function.Function;
 
-/** Material-only, least-valuable-legal-attacker estimate on one exchange square. */
+/** Material-only least-valuable-legal-attacker estimate. Local occupancy never escapes this call. */
 public final class StaticExchangeEvaluator {
-    private static final Comparator<Move> ATTACKER_ORDER = Comparator.comparingInt((Move move) -> move.getMovedPiece().getPieceValue())
-            .thenComparingInt(move -> -promotionGain(move)).thenComparingInt(Move::getCurrentCoordinate);
     private StaticExchangeEvaluator() {}
-
-    /** Null means the initial candidate is illegal. This is an ordering hint, not a tactical proof. */
     public static Integer estimate(Move move) { return estimate(move, () -> {}); }
-
     public static Integer estimate(Move move, Runnable checkpoint) {
-        return estimate(move, checkpoint, candidate -> candidate.getBoard().currentPlayer().makeMove(candidate));
+        require(move);
+        return estimateFor(move.getBoard().currentPlayer(), move, checkpoint);
+    }
+
+    /** Evaluation may inspect either side; only the actual moving side owns en-passant rights. */
+    public static Integer estimateFor(Player player, Move move, Runnable checkpoint) {
+        checkpoint.run();
+        require(move);
+        if (move.getBoard() != player.getCurrentBoard() || !player.getLegalMoves().contains(move)) return null;
+        if (move instanceof Move.PawnEnPassantAttack && player != move.getBoard().currentPlayer()) return null;
+        if (move.isCastlingMove()) return player.makeMove(move).getMoveStatus().isDone() ? 0 : null;
+        return new ExchangePosition(move.getBoard(), checkpoint).estimate(move);
     }
 
     static Integer estimate(Move move, Runnable checkpoint, Function<Move, MoveTransition> validate) {
         checkpoint.run();
-        if (move == null || move.getBoard() == null) throw new IllegalArgumentException("A board-bound move is required");
+        require(move);
+        // Search still retains its validated initial transition for reuse when actually visiting this child.
         var transition = validate.apply(move);
         if (!transition.getMoveStatus().isDone()) return null;
         if (QuietMoveOrdering.isQuiet(move)) return 0;
-        return gain(move) - reply(transition.getToBoard(), move.getDestinationCoordinate(), checkpoint, validate);
+        return new ExchangePosition(move.getBoard(), checkpoint).estimate(move);
     }
 
-    private static int reply(Board board, int target, Runnable checkpoint, Function<Move, MoveTransition> validate) {
-        checkpoint.run();
-        Move rejected = null;
-        while (true) {
-            checkpoint.run();
-            Move move = null;
-            // Usually one scan/validation. Retry the next descriptor only if the cheapest attacker is pinned.
-            for (Move candidate : board.currentPlayer().getLegalMoves()) {
-                if (!candidate.isAttack() || candidate.getDestinationCoordinate() != target
-                        || (rejected != null && ATTACKER_ORDER.compare(candidate, rejected) <= 0)) continue;
-                if (move == null || ATTACKER_ORDER.compare(candidate, move) < 0) move = candidate;
-            }
-            if (move == null) return 0;
-            var transition = validate.apply(move);
-            if (!transition.getMoveStatus().isDone()) { rejected = move; continue; }
-            // The side may decline further exchanges. Every recapture removes a piece,
-            // so the sequence is bounded by material on the board.
-            return Math.max(0, gain(move) - reply(transition.getToBoard(), target, checkpoint, validate));
-        }
-    }
-
-    private static int gain(Move move) {
-        return (move.isAttack() ? move.getAttackedPiece().getPieceValue() : 0) + promotionGain(move);
-    }
-
-    private static int promotionGain(Move move) {
-        return move instanceof Move.PawnPromotion promotion
-                ? promotion.getPromotionPieceType().getPieceValue() - Piece.PieceType.PAWN.getPieceValue() : 0;
+    private static void require(Move move) {
+        if (move == null || move.getBoard() == null) throw new IllegalArgumentException("A board-bound move is required");
     }
 }

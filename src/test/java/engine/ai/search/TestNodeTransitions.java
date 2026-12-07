@@ -31,12 +31,13 @@ class TestNodeTransitions {
             return transition;
         }, true);
         assertEquals(-800, StaticExchangeEvaluator.estimate(capture, () -> {}, transitions));
-        assertEquals(2, validated.size());
+        assertEquals(1, validated.size());
         assertSame(validated.get(0), transitions.apply(capture));
         assertSame(validated.get(0).getToBoard(), transitions.apply(capture).getToBoard());
-        assertEquals(2, validated.size());
-        Move recapture = validated.get(1).getTransitionMove();
-        assertNotSame(validated.get(1), transitions.apply(recapture));
+        assertEquals(1, validated.size());
+        Move recapture = move(validated.get(0).getToBoard(), "d8d5");
+        MoveTransition firstReply = transitions.apply(recapture);
+        assertNotSame(firstReply, transitions.apply(recapture));
         assertEquals(3, validated.size());
     }
 
