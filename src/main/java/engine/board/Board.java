@@ -18,7 +18,7 @@ import java.util.Collection;
 
 public final class Board {
 
-    private final Map<Integer, Piece> boardConfig;
+    private final Piece[] boardConfig;
     private final Collection<Piece> whitePieces;
     private final Collection<Piece> blackPieces;
     private final WhitePlayer whitePlayer;
@@ -32,7 +32,8 @@ public final class Board {
     private static final Board STANDARD_BOARD = createStandardBoardImpl();
 
     private Board(final Builder builder) {
-        this.boardConfig = Collections.unmodifiableMap(new HashMap<>(builder.boardConfig));
+        this.boardConfig = new Piece[BoardUtils.NUM_TILES];
+        for (Piece piece : builder.boardConfig.values()) this.boardConfig[piece.getPiecePosition()] = piece;
         this.whitePieces = Collections.unmodifiableCollection(calculateActivePieces(builder, Alliance.WHITE));
         this.blackPieces = Collections.unmodifiableCollection(calculateActivePieces(builder, Alliance.BLACK));
         this.enPassantPawn = builder.enPassantPawn;
@@ -56,7 +57,7 @@ public final class Board {
     public String toString() {
         final StringBuilder builder = new StringBuilder();
         for (int i = 0; i < BoardUtils.NUM_TILES; i++) {
-            final String tileText = prettyPrint(this.boardConfig.get(i));
+            final String tileText = prettyPrint(this.boardConfig[i]);
             builder.append(String.format("%3s", tileText));
             if ((i + 1) % 8 == 0) {
                 builder.append("\n");
@@ -104,7 +105,7 @@ public final class Board {
     }
 
     public Piece getPiece(final int coordinate) {
-        return this.boardConfig.get(coordinate);
+        return coordinate >= 0 && coordinate < this.boardConfig.length ? this.boardConfig[coordinate] : null;
     }
 
     public Pawn getEnPassantPawn() {

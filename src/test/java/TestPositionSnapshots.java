@@ -16,6 +16,15 @@ import static testsupport.ChessFixtures.*;
 
 public class TestPositionSnapshots {
     @Test
+    void offBoardLookupsRemainEmptyAndEveryStoredPieceUsesItsSquare() {
+        Board board = Board.createStandardBoard();
+        for (int coordinate : new int[]{Integer.MIN_VALUE, -8, -1, 64, 72, Integer.MAX_VALUE}) {
+            assertNull(board.getPiece(coordinate));
+        }
+        for (Piece piece : board.getAllPieces()) assertSame(piece, board.getPiece(piece.getPiecePosition()));
+    }
+
+    @Test
     void reusingBuilderCannotChangeExistingPositionOrCachedMoves() {
         Board.Builder builder = new Board.Builder()
                 .setPiece(new King(Alliance.WHITE, square("e1"), false, false))
