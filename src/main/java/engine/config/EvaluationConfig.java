@@ -113,6 +113,18 @@ public final class EvaluationConfig {
     // TERMINAL: correctness scale, not a positional tuning knob; must dominate heuristic scores.
     public static final int MATE_SCORE = 1_000_000;
 
+    // MATING CONVERSION: exactly king + one queen/rook versus a bare king, with no pawns/other pieces.
+    // Replaces ordinary positional terms in this mode; keep the enemy king away from the four central squares
+    // and bring our king closer. Chebyshev king steps plus Manhattan separation guide opposition;
+    // Manhattan distance alone can plateau with both kings on the same edge. Never a forced-win declaration.
+    public static final class MatingConversion {
+        private MatingConversion() {}
+        // Set all four to zero to disable the complete mode and restore ordinary positional evaluation.
+        public static final int EDGE_WEIGHT = 10, APPROACH_WEIGHT = 20, MANHATTAN_WEIGHT = 5;
+        // KRK only: our king belongs inside the board, not on the defender's same outer rank/file.
+        public static final int ROOK_KING_EDGE_PENALTY = 30;
+    }
+
     // FUTURE TERMS: define their weights here only when their conditions are implemented/tested.
     // Coordinated attacks, trade incentives and vulnerability bonuses remain inactive.
 

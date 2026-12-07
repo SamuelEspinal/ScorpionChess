@@ -47,15 +47,22 @@ public final class StandardBoardEvaluator
             return 0;
         }
 
+        if (MatingConversionAnalyzer.applies(board.whitePlayer())) return MatingConversionAnalyzer.materialAndGuidance(board.whitePlayer());
+        if (MatingConversionAnalyzer.applies(board.blackPlayer())) return -MatingConversionAnalyzer.materialAndGuidance(board.blackPlayer());
         int phase = KingPositionEvaluator.phase(board);
         return score(board.whitePlayer(), facts, phase) - score(board.blackPlayer(), facts, phase);
     }
 
     /** Engine units, from White's perspective. Raw terms remain visible even for terminal boards. */
     public record SideScore(int material, int positioning, int bishopPair, int mobility, int check,
-                            int attacks, int pawns, int kingSafety, int pawnShield, int rookActivity, int passedPawns, int pawnKingDistance, int pawnPath, int pawnRace) {
+                            int attacks, int pawns, int kingSafety, int pawnShield, int rookActivity, int passedPawns, int pawnKingDistance, int pawnPath, int pawnRace, int matingConversion) {
         public int total() {
-            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield + rookActivity + passedPawns + pawnKingDistance + pawnPath + pawnRace;
+            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield + rookActivity + passedPawns + pawnKingDistance + pawnPath + pawnRace + matingConversion;
+        }
+
+        SideScore withMatingConversion(int adjustment) {
+            return new SideScore(material, positioning, bishopPair, mobility, check, attacks, pawns, kingSafety,
+                    pawnShield, rookActivity, passedPawns, pawnKingDistance, pawnPath, pawnRace, adjustment);
         }
     }
 
@@ -70,8 +77,15 @@ public final class StandardBoardEvaluator
     Breakdown breakdown(Board board, int depth, PawnStructureCache.Facts facts) {
         GameResult result = GameResult.forBoard(board);
         int phase = KingPositionEvaluator.phase(board);
-        return new Breakdown(sideScore(board.whitePlayer(), facts, phase), sideScore(board.blackPlayer(), facts, phase),
-                result, evaluate(board, depth, result, facts));
+        SideScore white = sideScore(board.whitePlayer(), facts, phase), black = sideScore(board.blackPlayer(), facts, phase);
+        int ordinary = white.total() - black.total();
+        // Diagnostics retain ordinary components; one explicit correction shows how mate mode replaces their total.
+        if (MatingConversionAnalyzer.applies(board.whitePlayer())) {
+            white = white.withMatingConversion(MatingConversionAnalyzer.materialAndGuidance(board.whitePlayer()) - ordinary);
+        } else if (MatingConversionAnalyzer.applies(board.blackPlayer())) {
+            black = black.withMatingConversion(ordinary + MatingConversionAnalyzer.materialAndGuidance(board.blackPlayer()));
+        }
+        return new Breakdown(white, black, result, evaluate(board, depth, result, facts));
     }
 
     private static SideScore sideScore(Player player, PawnStructureCache.Facts facts, int phase) {
@@ -84,12 +98,14 @@ public final class StandardBoardEvaluator
         return new SideScore(material, positioning, bishopColors == 3 ? BISHOP_PAIR_BONUS : 0,
                 mobility(player), kingThreats(player), attacks(player),
                 PawnStructureAnalyzer.get().pawnStructureScore(player, facts), kingSafety(player), PawnShieldAnalyzer.score(player), RookStructureAnalyzer.score(player),
-                PassedPawnAnalyzer.score(player, facts, phase), KingPawnDistanceAnalyzer.score(player, facts, phase), PassedPawnPathAnalyzer.score(player, facts, phase), PawnRaceAnalyzer.score(player, phase));
+                PassedPawnAnalyzer.score(player, facts, phase), KingPawnDistanceAnalyzer.score(player, facts, phase), PassedPawnPathAnalyzer.score(player, facts, phase), PawnRaceAnalyzer.score(player, phase), 0);
     }
 
     public String evaluationDetails(final Board board, final int depth) {
         Breakdown details = breakdown(board, depth);
         return "Scores use engine units; positive favors White.\n"
+                + "Evaluation mode: " + (MatingConversionAnalyzer.applies(board.whitePlayer()) || MatingConversionAnalyzer.applies(board.blackPlayer())
+                ? "bare-king mating conversion" : "general") + "\n"
                 + "Material phase: " + KingPositionEvaluator.phase(board) + "/" + engine.config.EvaluationConfig.Phase.FULL + " (0 = endgame)\n"
                 + formatSide("White", details.white()) + "\n" + formatSide("Black", details.black())
                 + "\nRaw White - Black = " + details.heuristicScore()
@@ -108,7 +124,8 @@ public final class StandardBoardEvaluator
                 + "\nRook activity (files/seventh rank/connections): " + side.rookActivity()
                 + "\nPassed pawns (support/phase/blockade adjusted): " + side.passedPawns()
                 + "\nPasser king distance (endgame): " + side.pawnKingDistance()
-                + "\nPasser path control (endgame): " + side.pawnPath() + "\nPawn-only promotion race: " + side.pawnRace() + "\nTotal: " + side.total() + "\n";
+                + "\nPasser path control (endgame): " + side.pawnPath() + "\nPawn-only promotion race: " + side.pawnRace()
+                + "\nMating conversion (bare-king correction): " + side.matingConversion() + "\nTotal: " + side.total() + "\n";
     }
     @VisibleForTesting
     private static int score(final Player player,
