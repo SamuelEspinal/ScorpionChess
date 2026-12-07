@@ -381,9 +381,12 @@ public final class IterativeSearch {
                     : profiler.measure(SearchProfiler.Metric.ORDERING, () -> ordered(board, exchanges));
             for (Move move : moves) {
                 check();
-                if (!checked && !move.isAttack() && !(move instanceof Move.PawnPromotion)) continue;
+                boolean quietCheck = !checked && QuietMoveOrdering.isQuiet(move);
+                if (quietCheck && (!options.quietChecks() || qply >= engine.config.SearchPolicyConfig.QUIET_CHECK_PLIES
+                        || !CheckingMoves.mightGiveCheck(move))) continue;
                 var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
+                if (quietCheck && !transition.getToBoard().currentPlayer().isInCheck()) continue;
                 Value child = quiet(transition.getToBoard(), alpha, beta, ply + 1, remaining - 1, qply + 1);
                 if (white ? child.score() > best : child.score() < best) {
                     best = child.score(); line = prepend(move, child.line());

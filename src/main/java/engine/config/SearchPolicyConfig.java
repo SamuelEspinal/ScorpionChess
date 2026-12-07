@@ -12,6 +12,9 @@ public final class SearchPolicyConfig {
     // Below one minute, limit extra iteration time to 2x target; normal soft allocation stays unchanged.
     public static final long CLOCK_PRESSURE_MILLIS = 60_000;
     public static final int PRESSURE_HARD_TIME_MULTIPLIER = 2;
+    // Bounded non-capture checks at tactical leaves; compare independently of selective pruning.
+    public static final boolean QUIET_CHECKS_ENABLED = false;
+    public static final int QUIET_CHECK_PLIES = 2;
     // Selective search stays opt-in until held-out matches support promotion. Depths are in plies.
     public static final boolean NULL_MOVE_ENABLED = false, LMR_ENABLED = false;
     public static final int NULL_MIN_DEPTH = 4, NULL_REDUCTION = 2, NULL_MIN_NONPAWN_PIECES = 2;

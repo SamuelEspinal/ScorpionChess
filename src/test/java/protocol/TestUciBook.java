@@ -20,10 +20,11 @@ class TestUciBook {
         })) {
             engine.accept("setoption name UseNullMove value true");
             engine.accept("setoption name UseLMR value true");
+            engine.accept("setoption name UseQuietChecks value true");
             engine.accept("go depth 1");
             engine.accept("setoption name UseLMR value invalid");
             jobs.remove().run();
-            assertEquals(List.of(new SearchOptions(true, true)), captured);
+            assertEquals(List.of(new SearchOptions(true, true, true)), captured);
             assertTrue(lines.stream().anyMatch(line -> line.startsWith("bestmove ")));
             engine.accept("go depth 1");
             engine.accept("setoption name UseLMR value false"); jobs.remove().run();

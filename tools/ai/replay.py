@@ -34,6 +34,7 @@ def main():
     parser.add_argument('--pgn-directory', type=Path)
     parser.add_argument('--nodes', nargs='+', type=int, default=[50000, 250000, 1000000])
     parser.add_argument('--seconds', type=float, default=15)
+    parser.add_argument('--quiet-checks', action='store_true', help='Enable the independently tested quiet-check candidate')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if args.seconds <= 0 or any(n < 1 for n in args.nodes) or args.output.exists():
@@ -51,6 +52,10 @@ def main():
             # New process per sample prevents cross-budget cache state from changing the comparison.
             with chess.engine.SimpleEngine.popen_uci(command, timeout=30) as engine:
                 options = {name: False for name in ('OwnBook', 'UseNullMove', 'UseLMR') if name in engine.options}
+                if 'UseQuietChecks' in engine.options:
+                    options['UseQuietChecks'] = args.quiet_checks
+                elif args.quiet_checks:
+                    raise ValueError('This engine version does not support quiet-check comparisons')
                 engine.configure(options)
                 result = engine.play(board, chess.engine.Limit(depth=64, nodes=budget, time=args.seconds), info=chess.engine.INFO_ALL)
                 if result.move not in board.legal_moves:
