@@ -12,7 +12,7 @@ import chess.pgn
 def position(case, pgn_directory=None):
     if pgn_directory is None:
         return chess.Board(case['fen'])
-    matches = list(pgn_directory.glob(f"*{case['game']}*.pgn"))
+    matches = ([pgn_directory / case['file']] if 'file' in case else list(pgn_directory.glob(f"*{case['game']}*.pgn")))
     if len(matches) != 1:
         raise ValueError(f"Expected one source PGN for {case['game']}")
     with matches[0].open(encoding='utf-8-sig') as stream:
@@ -20,7 +20,11 @@ def position(case, pgn_directory=None):
     if game is None or game.errors:
         raise ValueError('Invalid source PGN')
     board = game.board()
-    for move in list(game.mainline_moves())[:case['ply']]:
+    count = case['ply'] - board.ply()
+    moves = list(game.mainline_moves())
+    if count < 0 or count > len(moves):
+        raise ValueError('Requested ply is outside the source game')
+    for move in moves[:count]:
         board.push(move)
     if board.fen() != chess.Board(case['fen']).fen():
         raise ValueError('Source history does not match the recorded position')
@@ -35,6 +39,8 @@ def main():
     parser.add_argument('--nodes', nargs='+', type=int, default=[50000, 250000, 1000000])
     parser.add_argument('--seconds', type=float, default=15)
     parser.add_argument('--quiet-checks', action='store_true', help='Enable the independently tested quiet-check candidate')
+    parser.add_argument('--null-move', action='store_true')
+    parser.add_argument('--lmr', action='store_true')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     if args.seconds <= 0 or any(n < 1 for n in args.nodes) or args.output.exists():
@@ -52,6 +58,11 @@ def main():
             # New process per sample prevents cross-budget cache state from changing the comparison.
             with chess.engine.SimpleEngine.popen_uci(command, timeout=30) as engine:
                 options = {name: False for name in ('OwnBook', 'UseNullMove', 'UseLMR') if name in engine.options}
+                for name, enabled in [('UseNullMove', args.null_move), ('UseLMR', args.lmr)]:
+                    if name in engine.options:
+                        options[name] = enabled
+                    elif enabled:
+                        raise ValueError(f'This engine does not support {name}')
                 if 'UseQuietChecks' in engine.options:
                     options['UseQuietChecks'] = args.quiet_checks
                 elif args.quiet_checks:

@@ -19,8 +19,8 @@ class TestEvaluationBaseline {
                 {"black-mated", "k7/1Q6/2K5/8/8/8/8/8 b - - 0 1"},
                 {"stalemate", "k7/2Q5/2K5/8/8/8/8/8 b - - 0 1"}
         };
-        // Single-passer endings include an 8-point king-distance reduction; other baseline totals are unchanged.
-        int[] expectedScores = {0, 0, 961, -961, 552, 242, -242, 1_000_000, 0};
+        // Single-passer endings include the king-distance term and the separate 450-point promotion-race reward.
+        int[] expectedScores = {0, 0, 961, -961, 552, 692, -692, 1_000_000, 0};
         int[] beforePassers = {0, 0, 961, -961, 552, 150, -150};
         StringBuilder report = new StringBuilder("Evaluation baseline at depth 0; positive favors White.\n\n");
         var evaluator = StandardBoardEvaluator.get();
@@ -32,7 +32,8 @@ class TestEvaluationBaseline {
             if (!details.result().isTerminal()) {
                 assertEquals(details.heuristicScore(), details.score(), fixture[0]);
                 assertEquals(beforePassers[fixtureIndex - 1], details.score() - details.white().passedPawns()
-                        + details.black().passedPawns() - details.white().pawnKingDistance() + details.black().pawnKingDistance(),
+                        + details.black().passedPawns() - details.white().pawnKingDistance() + details.black().pawnKingDistance()
+                        - details.white().pawnRace() + details.black().pawnRace(),
                         "Existing evaluation terms must remain unchanged");
             }
             assertEquals(details, evaluator.breakdown(board, 0), "Repeated reports must be deterministic");

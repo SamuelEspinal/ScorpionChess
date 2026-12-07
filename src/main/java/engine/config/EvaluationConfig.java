@@ -46,6 +46,9 @@ public final class EvaluationConfig {
     // PASSED PAWNS: no enemy pawn ahead on the same/adjacent files; score only the frontmost friendly pawn per file.
     // Relative rank: White uses its board rank; Black uses 9 - board rank. Blend with Phase.FULL, additional to material/PST.
     public static final class PassedPawns {
+        // Once per side in pawn-only endings: clear passer outside the king's reach, promoting before any rival pawn.
+        // Half a queen's value; anticipates promotion beyond the capture horizon, never a terminal win score.
+        public static final int PROMOTION_RACE_BONUS = 450;
         private PassedPawns() {}
         // Index = relative rank 0..8; ranks 1/8 are invalid pawn locations and receive zero.
         private static final int[] MIDDLEGAME = {0, 0, 5, 10, 15, 25, 40, 60, 0};

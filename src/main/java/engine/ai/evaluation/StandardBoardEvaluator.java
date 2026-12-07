@@ -53,9 +53,9 @@ public final class StandardBoardEvaluator
 
     /** Engine units, from White's perspective. Raw terms remain visible even for terminal boards. */
     public record SideScore(int material, int positioning, int bishopPair, int mobility, int check,
-                            int attacks, int pawns, int kingSafety, int pawnShield, int rookActivity, int passedPawns, int pawnKingDistance, int pawnPath) {
+                            int attacks, int pawns, int kingSafety, int pawnShield, int rookActivity, int passedPawns, int pawnKingDistance, int pawnPath, int pawnRace) {
         public int total() {
-            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield + rookActivity + passedPawns + pawnKingDistance + pawnPath;
+            return material + positioning + bishopPair + mobility + check + attacks + pawns + kingSafety + pawnShield + rookActivity + passedPawns + pawnKingDistance + pawnPath + pawnRace;
         }
     }
 
@@ -84,7 +84,7 @@ public final class StandardBoardEvaluator
         return new SideScore(material, positioning, bishopColors == 3 ? BISHOP_PAIR_BONUS : 0,
                 mobility(player), kingThreats(player), attacks(player),
                 PawnStructureAnalyzer.get().pawnStructureScore(player, facts), kingSafety(player), PawnShieldAnalyzer.score(player), RookStructureAnalyzer.score(player),
-                PassedPawnAnalyzer.score(player, facts, phase), KingPawnDistanceAnalyzer.score(player, facts, phase), PassedPawnPathAnalyzer.score(player, facts, phase));
+                PassedPawnAnalyzer.score(player, facts, phase), KingPawnDistanceAnalyzer.score(player, facts, phase), PassedPawnPathAnalyzer.score(player, facts, phase), PawnRaceAnalyzer.score(player, phase));
     }
 
     public String evaluationDetails(final Board board, final int depth) {
@@ -108,7 +108,7 @@ public final class StandardBoardEvaluator
                 + "\nRook activity (files/seventh rank/connections): " + side.rookActivity()
                 + "\nPassed pawns (support/phase/blockade adjusted): " + side.passedPawns()
                 + "\nPasser king distance (endgame): " + side.pawnKingDistance()
-                + "\nPasser path control (endgame): " + side.pawnPath() + "\nTotal: " + side.total() + "\n";
+                + "\nPasser path control (endgame): " + side.pawnPath() + "\nPawn-only promotion race: " + side.pawnRace() + "\nTotal: " + side.total() + "\n";
     }
     @VisibleForTesting
     private static int score(final Player player,
@@ -126,7 +126,8 @@ public final class StandardBoardEvaluator
                 RookStructureAnalyzer.score(player) +
                 PassedPawnAnalyzer.score(player, facts, phase) +
                 KingPawnDistanceAnalyzer.score(player, facts, phase) +
-                PassedPawnPathAnalyzer.score(player, facts, phase);
+                PassedPawnPathAnalyzer.score(player, facts, phase) +
+                PawnRaceAnalyzer.score(player, phase);
 
         /* switch (gamePhase) {
             case OPENING:
