@@ -57,10 +57,18 @@ class TestRecordedMateDefense {
         Board before = play(position(54, false), "d6c6", "d8b6");
         assertTrue(before.currentPlayer().isInCheck());
         Board after = play(before, "c6d7");
-        assertTrue(CheckingMoves.followsKingEvasion(after));
+        assertTrue(CheckingMoves.allowsEvasionChecks(after));
         Board detached = FenUtilities.createGameFromFEN(FenUtilities.createFENFromGame(after));
-        assertFalse(CheckingMoves.followsKingEvasion(detached));
-        assertFalse(CheckingMoves.followsKingEvasion(position(54, false)), "A voluntary king walk must not activate the gate");
+        assertFalse(CheckingMoves.allowsEvasionChecks(detached));
+        assertFalse(CheckingMoves.allowsEvasionChecks(position(54, false)), "A voluntary king walk must not activate the gate");
+        Board bare = play(FenUtilities.createGameFromFEN("Q6k/8/8/8/8/8/7K/8 b - - 0 1"), "h8h7");
+        assertFalse(CheckingMoves.allowsEvasionChecks(bare), "Bare-king conversion must keep its existing bounded search");
+        for (String attacker : List.of("1q6", "1b6")) {
+            Board sparse = play(FenUtilities.createGameFromFEN("6k1/8/8/8/" + attacker + "/8/8/4K2R w - - 0 1"), "e1f1");
+            assertFalse(CheckingMoves.allowsEvasionChecks(sparse), "A lone queen or minor must not start the extension");
+        }
+        Board supported = play(FenUtilities.createGameFromFEN("r5k1/8/8/8/1q6/8/8/4K2R w - - 0 1"), "e1f1");
+        assertTrue(CheckingMoves.allowsEvasionChecks(supported));
         var limits = new SearchLimits(1, 50000, 1);
         for (int capacity : new int[]{0, 16384}) {
             var search = new IterativeSearch(() -> 0L, capacity, true, true, true, 4096, true, true, new SearchOptions(false, false, false, true));

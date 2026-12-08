@@ -7,10 +7,21 @@ import engine.pieces.Piece;
 /** Allocation-free checking-candidate filter; makeMove still validates legality and the resulting check. */
 final class CheckingMoves {
     private CheckingMoves() {}
-    static boolean followsKingEvasion(Board board) {
+
+    // Target queen-led checking nets with supporting material; preserve sparse-ending search budgets.
+    static boolean allowsEvasionChecks(Board board) {
         Move previous = board.getTransitionMove();
-        return previous != Move.MoveFactory.getNullMove() && previous.getMovedPiece().getPieceType() == Piece.PieceType.KING
-                && previous.getBoard().currentPlayer().isInCheck();
+        if (previous == Move.MoveFactory.getNullMove() || previous.getMovedPiece().getPieceType() != Piece.PieceType.KING
+                || !previous.getBoard().currentPlayer().isInCheck()
+                || board.currentPlayer().getOpponent().getActivePieces().size() == 1) return false;
+        boolean queen = false;
+        int attackers = 0;
+        for (Piece piece : board.currentPlayer().getActivePieces()) {
+            if (piece.getPieceType() == Piece.PieceType.KING || piece.getPieceType() == Piece.PieceType.PAWN) continue;
+            attackers++;
+            if (piece.getPieceType() == Piece.PieceType.QUEEN) queen = true;
+        }
+        return queen && attackers >= 2;
     }
 
     static boolean mightGiveCheck(Move move) {

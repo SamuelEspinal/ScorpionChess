@@ -40,6 +40,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', required=True)
     parser.add_argument('--baseline')
+    parser.add_argument('--reuse-baseline', help='Reuse fixed-work baseline rows after verifying JAR, limits, fixture path and seed')
     parser.add_argument('--fixtures', default='src/test/resources/benchmarks/timing-history.json')
     parser.add_argument('--output', required=True)
     parser.add_argument('--nodes', type=int, default=10000)
@@ -60,7 +61,19 @@ def main():
     modes = [('baseline', args.baseline, False), ('candidate', args.candidate, False)] if args.baseline else [
         ('current-clock', args.candidate, False), ('guarded-clock', args.candidate, True)]
     cases = list(positions(args.fixtures, args.seed))
+    if args.reuse_baseline:
+        cached_path = Path(args.reuse_baseline)
+        cached_manifest = json.loads(cached_path.with_suffix('.manifest.json').read_text())
+        for key in ('nodes', 'seconds', 'seed', 'fixtures'):
+            assert cached_manifest['arguments'].get(key) == vars(args).get(key), ('Baseline mismatch', key)
+        assert cached_manifest['jars'][args.baseline] == manifest['jars'][args.baseline], 'Baseline JAR changed'
+        rows = [dict(row) for row in json.loads(cached_path.read_text()) if row['mode'] == 'baseline']
+        assert [row['label'] for row in rows] == [label for label, board in cases], 'Baseline position order differs'
+        for row in rows:
+            row.pop('reference_forced_exact', None)
     for mode, jar, guarded in modes:
+        if mode == 'baseline' and args.reuse_baseline:
+            continue
         with chess.engine.SimpleEngine.popen_uci([java, '-Xmx512m', '-Djava.awt.headless=true', '-jar', str(Path(jar).resolve()), '--uci'], timeout=120) as engine:
             engine.configure({'OwnBook': False, 'UseGuardedClock': guarded})
             engine.play(chess.Board(), chess.engine.Limit(nodes=1000), game=object())
