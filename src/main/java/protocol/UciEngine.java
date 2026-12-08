@@ -121,7 +121,7 @@ public final class UciEngine implements AutoCloseable {
         return cursor;
     }
 
-    private record Request(SearchLimits limits, Set<String> roots, boolean waitForStop) {
+    private record Request(SearchLimits limits, Set<String> roots, boolean waitForStop, String timingInput) {
         Request { roots = roots == null ? null : Set.copyOf(roots); }
     }
     private static final Set<String> GO_KEYS = Set.of("depth", "nodes", "movetime", "wtime", "btime", "winc", "binc", "movestogo", "infinite", "searchmoves", "mate", "ponder");
@@ -163,9 +163,8 @@ public final class UciEngine implements AutoCloseable {
         else limits = new SearchLimits(depth, nodes, Long.MAX_VALUE);
         boolean bounded = values.containsKey("depth") || values.containsKey("nodes") || values.containsKey("mate")
                 || values.containsKey("movetime") || remaining != null;
-        emit("info string timing_input limits=" + values + " guarded=" + limits.guardedClock()
+        return new Request(limits, roots, infinite || !bounded, "limits=" + values + " guarded=" + limits.guardedClock()
                 + " fen=" + FenUtilities.createFENFromGame(board));
-        return new Request(limits, roots, infinite || !bounded);
     }
 
     private final class Job {
@@ -188,7 +187,10 @@ public final class UciEngine implements AutoCloseable {
         executor.execute(() -> work(job));
     }
     private void work(Job job) {
-        synchronized (this) { if (closed || active != job) return; }
+        synchronized (this) {
+            if (closed || active != job) return;
+            emit("info string timing_input " + job.request.timingInput());
+        }
         try {
             SearchResult result = book(job);
             if (result == null) result = search.search(job.root, job.request.limits(), job.control);

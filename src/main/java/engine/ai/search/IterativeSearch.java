@@ -235,7 +235,7 @@ public final class IterativeSearch {
                     }
                     timings.add(new SearchTiming.Iteration(depth, clock.getAsLong() - iterationStarted, nodes - nodesStarted, true));
                     forecast = DepthForecast.next(timings);
-                    boolean stable = score != null && Math.abs((long) score - value.score()) <= 25
+                    boolean stable = score != null && Math.abs((long) score - value.score()) <= engine.config.SearchPolicyConfig.FORECAST_STABLE_SCORE_DELTA
                             && !pv.isEmpty() && pv.get(0).equals(value.line().get(0));
                     best = value.line().get(0);
                     score = value.score();
@@ -246,7 +246,7 @@ public final class IterativeSearch {
                         reason = WINNING_MATE;
                         break;
                     }
-                    if (depth < limits.maxDepth() && timedPlay && limits.guardedClock() && depth >= 4 && stable
+                    if (depth < limits.maxDepth() && timedPlay && limits.guardedClock() && depth >= engine.config.SearchPolicyConfig.FORECAST_MIN_DEPTH && stable
                             && !board.currentPlayer().isInCheck() && Math.abs(score) < engine.config.EvaluationConfig.MATE_SCORE
                             && DepthForecast.exceeds(elapsed, forecast, TimeUnit.MILLISECONDS.toNanos(limits.softMillis()))) {
                         reason = NEXT_DEPTH_FORECAST;

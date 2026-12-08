@@ -47,6 +47,33 @@ class TestRootEarlyReturn {
             assertEquals(2, analysis.completedDepth());
         }
     }
+    @Test void recordedMateInTwoAndItsReflectionStopAfterAnExactForcedChain() {
+        for (String fen : new String[]{"Q7/p4pkp/6p1/3p4/5P2/7P/PR1q2r1/5K1R b - - 1 32",
+                "5k1r/pr1Q2R1/7p/5p2/3P4/6P1/P4PKP/q7 w - - 1 32"}) {
+            Board board = FenUtilities.createGameFromFEN(fen);
+            var result = new IterativeSearch().search(board, new SearchLimits(8, Long.MAX_VALUE, 30000));
+            assertEquals(SearchResult.StopReason.WINNING_MATE, result.stopReason());
+            assertTrue(result.completedDepth() < 8);
+            assertEquals(3, result.principalVariation().size());
+            Board cursor = board;
+            for (var move : result.principalVariation()) {
+                var transition = cursor.currentPlayer().makeMove(pgn.PgnCodec.rebind(cursor, move));
+                assertTrue(transition.getMoveStatus().isDone());
+                cursor = transition.getToBoard();
+            }
+            assertEquals(engine.board.GameResult.Reason.CHECKMATE, engine.board.GameResult.forSearchContinuation(cursor).reason());
+        }
+    }
+    @Test void recordedSoleLegalCaptureReturnsPromptlyAndTerminalDrawStillTakesPrecedence() {
+        Board board = FenUtilities.createGameFromFEN("rnb1kbnr/ppp2ppp/8/4P3/2p1P3/8/PP3PPP/RNBqKBNR w KQkq - 0 5");
+        var result = new IterativeSearch().search(board, new SearchLimits(64, Long.MAX_VALUE, 30000));
+        assertEquals(SearchResult.StopReason.FORCED_MOVE, result.stopReason());
+        assertEquals("e1d1", CoordinateMoveCodec.encode(result.move()));
+        Board drawn = FenUtilities.createGameFromFEN("k7/R7/1K6/8/8/8/8/8 b - - 150 76");
+        var draw = new IterativeSearch().search(drawn, new SearchLimits(64, Long.MAX_VALUE, 30000));
+        assertEquals(SearchResult.StopReason.TERMINAL, draw.stopReason());
+        assertEquals(0, draw.score());
+    }
     @Test void futureFiftyMoveClaimIsNotAWinningMate() {
         Board board = FenUtilities.createGameFromFEN("6k1/8/8/8/8/8/8/6KR w - - 99 51");
         var result = new IterativeSearch().search(board, new SearchLimits(2, Long.MAX_VALUE, 30000));

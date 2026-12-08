@@ -36,6 +36,8 @@ def main():
     parser.add_argument('--fixtures', default='src/test/resources/benchmarks/timing-history.json')
     parser.add_argument('--output', required=True)
     parser.add_argument('--nodes', type=int, default=10000)
+    parser.add_argument('--seconds', type=float, help='Equal-time processing comparison instead of fixed nodes')
+    parser.add_argument('--reference', help='Optional local Stockfish binary for completed exact forced-move scores')
     parser.add_argument('--clock', type=float, default=30)
     args = parser.parse_args()
     java = str(Path(os.environ['JAVA_HOME']) / 'bin/java.exe')
@@ -52,7 +54,7 @@ def main():
             engine.configure({'OwnBook': False, 'UseGuardedClock': guarded})
             engine.play(chess.Board(), chess.engine.Limit(nodes=1000), game=object())
             for label, board in cases:
-                limit = chess.engine.Limit(nodes=args.nodes) if args.baseline else chess.engine.Limit(
+                limit = (chess.engine.Limit(time=args.seconds) if args.seconds else chess.engine.Limit(nodes=args.nodes)) if args.baseline else chess.engine.Limit(
                     white_clock=args.clock, black_clock=args.clock, white_inc=3, black_inc=3)
                 started = time.perf_counter()
                 result = engine.play(board, limit, game=object(), info=chess.engine.INFO_ALL)
@@ -72,7 +74,20 @@ def main():
                 Path(args.output).parent.mkdir(parents=True, exist_ok=True)
                 Path(args.output).write_text(json.dumps(rows, indent=2))
                 print(mode, label, rows[-1]['move'], rows[-1]['depth'], round(wall, 3), flush=True)
-    if args.baseline:
+    if args.reference:
+        with chess.engine.SimpleEngine.popen_uci(args.reference, timeout=60) as reference:
+            reference.configure({"Threads": 1, "Hash": 32})
+            for row in rows:
+                board = dict(cases)[row["label"]]
+                exact = None
+                with reference.analysis(board, chess.engine.Limit(nodes=50000), root_moves=[chess.Move.from_uci(row["move"])], game=object()) as analysis:
+                    for update in analysis:
+                        if "score" in update and "depth" in update and not update.get("lowerbound") and not update.get("upperbound"):
+                            score = update["score"].pov(board.turn)
+                            exact = dict(depth=update["depth"], cp=score.score(), mate=score.mate())
+                row["reference_forced_exact"] = exact
+                Path(args.output).write_text(json.dumps(rows, indent=2))
+    if args.baseline and not args.seconds:
         for left, right in zip(rows[:len(cases)], rows[len(cases):]):
             for key in ('move', 'depth', 'nodes', 'cp', 'mate', 'pv'):
                 assert left[key] == right[key], (left['label'], key, left[key], right[key])

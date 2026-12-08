@@ -12,6 +12,10 @@ public final class SearchPolicyConfig {
     // Below one minute, limit extra iteration time to 2x target; normal soft allocation stays unchanged.
     public static final long CLOCK_PRESSURE_MILLIS = 60_000;
     public static final int PRESSURE_HARD_TIME_MULTIPLIER = 2;
+    // Experimental UseGuardedClock remains opt-in. Keep allocation and stopping thresholds explicit.
+    public static final int GUARDED_MOVES_LEFT = 40, GUARDED_INCREMENT_PERCENT = 50, GUARDED_HARD_MULTIPLIER = 2;
+    public static final int FORECAST_MIN_DEPTH = 4, FORECAST_STABLE_SCORE_DELTA = 25;
+    public static final double FORECAST_MIN_GROWTH = 1.5, FORECAST_MAX_GROWTH = 12;
     // Bounded non-capture checks at tactical leaves; compare independently of selective pruning.
     public static final boolean QUIET_CHECKS_ENABLED = false;
     public static final int QUIET_CHECK_PLIES = 2;
