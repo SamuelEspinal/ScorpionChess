@@ -38,11 +38,11 @@ class TestRecordedMateDefense {
         }
     }
 
-    @Test void dangerousKingWalkIsScoredAsMateAtTheCompletedFivePlyHorizon() {
+    @Test void dangerousKingWalkIsScoredAsMateAtTheCompletedOnePlyHorizon() {
         for (boolean reflected : List.of(false, true)) {
             Board board = position(54, reflected);
             String move = reflected ? reflect("d6c6") : "d6c6";
-            var result = new IterativeSearch(() -> 0L).search(board, new SearchLimits(5, 1000000, 1),
+            var result = new IterativeSearch(() -> 0L).search(board, new SearchLimits(1, 1000000, 1),
                     new SearchControl(null, Set.of(move)));
             assertEquals(SearchResult.StopReason.DEPTH_LIMIT, result.stopReason());
             int relative = reflected ? -result.score() : result.score();

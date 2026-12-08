@@ -455,12 +455,12 @@ public final class IterativeSearch {
             Map<Move, Integer> exchanges = exchangeScores(board, transitions);
             List<Move> moves = profiler == null ? ordered(board, exchanges)
                     : profiler.measure(SearchProfiler.Metric.ORDERING, () -> ordered(board, exchanges));
+            boolean allowCheck = options.quietChecks() && qply < engine.config.SearchPolicyConfig.QUIET_CHECK_PLIES
+                    || threatLine && threatChecks > 0
+                    || options.threatQuiescence() && qply < engine.config.SearchPolicyConfig.KING_EVASION_CHECK_PLIES && CheckingMoves.allowsEvasionChecks(board);
             for (Move move : moves) {
                 check();
                 boolean quietCheck = !checked && QuietMoveOrdering.isQuiet(move);
-                boolean allowCheck = options.quietChecks() && qply < engine.config.SearchPolicyConfig.QUIET_CHECK_PLIES
-                        || threatLine && threatChecks > 0
-                        || options.threatQuiescence() && qply < engine.config.SearchPolicyConfig.KING_EVASION_CHECK_PLIES && CheckingMoves.allowsEvasionChecks(board);
                 if (quietCheck && !queenThreat && (!allowCheck || !CheckingMoves.mightGiveCheck(move))) continue;
                 var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
