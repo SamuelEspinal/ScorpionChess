@@ -10,7 +10,7 @@ import static testsupport.ChessFixtures.play;
 class TestQueenThreats {
     private static final String HISTORY = "e2e4 c7c5 c2c3 d7d5 e4d5 d8d5 g1f3 b8c6 d2d4 c5d4 c3d4 c8g4 b1c3 g4f3 g2f3 d5d4 d1c2 d4e5 c1e3 a8d8 f1g2 c6d4 c2a4 b7b5 a4a6 d4c2 e1e2";
 
-    private static Board recorded(boolean reflected) {
+    static Board recorded(boolean reflected) {
         Board board = reflected ? FenUtilities.createGameFromFEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1") : Board.createStandardBoard();
         for (String move : HISTORY.split(" ")) {
             String notation = reflected ? "" + move.charAt(0) + (9 - Character.digit(move.charAt(1), 10))

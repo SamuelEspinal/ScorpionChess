@@ -7,6 +7,12 @@ import engine.pieces.Piece;
 /** Allocation-free checking-candidate filter; makeMove still validates legality and the resulting check. */
 final class CheckingMoves {
     private CheckingMoves() {}
+    static boolean followsKingEvasion(Board board) {
+        Move previous = board.getTransitionMove();
+        return previous != Move.MoveFactory.getNullMove() && previous.getMovedPiece().getPieceType() == Piece.PieceType.KING
+                && previous.getBoard().currentPlayer().isInCheck();
+    }
+
     static boolean mightGiveCheck(Move move) {
         if (move.isCastlingMove()) return true; // Both king and rook move; validate the uncommon candidate normally.
         Board board = move.getBoard();

@@ -162,7 +162,8 @@ public final class IterativeSearch {
             String key = profiler == null ? TranspositionTable.key(board)
                     : profiler.measure(SearchProfiler.Metric.CACHE, () -> TranspositionTable.key(board));
             // Threat continuations at a leaf depend on recent moves as well as the current position.
-            return options.threatQuiescence() ? key + "|pawnThreat=" + QueenThreats.context(board) : key;
+            return options.threatQuiescence() ? key + "|pawnThreat=" + QueenThreats.context(board)
+                    + "|kingEvasion=" + CheckingMoves.followsKingEvasion(board) : key;
         }
 
         TranspositionTable.Entry probe(String key) {
@@ -457,7 +458,8 @@ public final class IterativeSearch {
                 check();
                 boolean quietCheck = !checked && QuietMoveOrdering.isQuiet(move);
                 boolean allowCheck = options.quietChecks() && qply < engine.config.SearchPolicyConfig.QUIET_CHECK_PLIES
-                        || threatLine && threatChecks > 0;
+                        || threatLine && threatChecks > 0
+                        || options.threatQuiescence() && qply < engine.config.SearchPolicyConfig.KING_EVASION_CHECK_PLIES && CheckingMoves.followsKingEvasion(board);
                 if (quietCheck && !queenThreat && (!allowCheck || !CheckingMoves.mightGiveCheck(move))) continue;
                 var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
