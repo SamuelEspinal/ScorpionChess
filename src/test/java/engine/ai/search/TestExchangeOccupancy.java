@@ -33,10 +33,16 @@ class TestExchangeOccupancy {
         for (Board board : positions()) {
             String before = FenUtilities.createFENFromGame(board);
             int repetitions = PositionKey.occurrences(board);
+            ExchangePosition workspace = new ExchangePosition(board, () -> {});
             for (Move move : board.currentPlayer().getLegalMoves()) {
                 if (move.isAttack() && move.getAttackedPiece().getPieceType() == Piece.PieceType.KING) continue;
+                if (!move.isCastlingMove()) assertEquals(board.currentPlayer().makeMove(move).getMoveStatus().isDone(), workspace.isLegal(move), before + " " + move);
                 assertEquals(BoardExchangeOracle.estimate(move), StaticExchangeEvaluator.estimate(move), before + " " + move);
                 moves++;
+            }
+            if (board.currentPlayer().isInCheck()) {
+                long replies = board.currentPlayer().getLegalMoves().stream().filter(m -> board.currentPlayer().makeMove(m).getMoveStatus().isDone()).count();
+                assertEquals(replies <= engine.config.SearchPolicyConfig.KING_EVASION_MAX_REPLIES, CheckingMoves.hasFewEvasions(board, () -> {}), before);
             }
             for (Player player : List.of(board.whitePlayer(), board.blackPlayer())) {
                 assertEquals(threatOracle(player), CaptureThreatAnalyzer.score(player), before + " " + player.getAlliance());
@@ -46,6 +52,21 @@ class TestExchangeOccupancy {
         }
         assertTrue(moves > 5000);
     }
+    @Test void reusableKingSafetyWorkspaceRestoresEnPassantAndPromotionAfterCancellation() {
+        for (String fen : List.of("3r3k/8/8/3pP3/8/8/8/7K w - d6 0 2", "1rr4k/P7/8/8/8/8/8/7K w - - 0 1")) {
+            Board board = FenUtilities.createGameFromFEN(fen);
+            var calls = new java.util.concurrent.atomic.AtomicInteger();
+            ExchangePosition workspace = new ExchangePosition(board, () -> {
+                if (calls.incrementAndGet() == 2) throw new java.util.concurrent.CancellationException();
+            });
+            Move special = board.currentPlayer().getLegalMoves().stream().filter(m -> m instanceof Move.PawnEnPassantAttack || m instanceof Move.PawnPromotion).findFirst().orElseThrow();
+            assertThrows(java.util.concurrent.CancellationException.class, () -> workspace.isLegal(special));
+            for (Move move : board.currentPlayer().getLegalMoves()) {
+                assertEquals(board.currentPlayer().makeMove(move).getMoveStatus().isDone(), workspace.isLegal(move));
+            }
+        }
+    }
+
     static int threatOracle(Player player) {
         Board board = player.getCurrentBoard();
         if (board.currentPlayer() != player) {

@@ -24,6 +24,16 @@ final class CheckingMoves {
         return queen && attackers >= 2;
     }
 
+    static boolean hasFewEvasions(Board board, Runnable checkpoint) {
+        if (!board.currentPlayer().isInCheck()) throw new IllegalArgumentException("A checked position is required");
+        ExchangePosition position = new ExchangePosition(board, checkpoint);
+        int replies = 0;
+        for (Move move : board.currentPlayer().getLegalMoves()) {
+            if (position.isLegal(move) && ++replies > engine.config.SearchPolicyConfig.KING_EVASION_MAX_REPLIES) return false;
+        }
+        return true;
+    }
+
     static boolean mightGiveCheck(Move move) {
         if (move.isCastlingMove()) return true; // Both king and rook move; validate the uncommon candidate normally.
         Board board = move.getBoard();

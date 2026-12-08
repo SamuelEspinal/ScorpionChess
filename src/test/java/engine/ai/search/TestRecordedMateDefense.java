@@ -56,6 +56,12 @@ class TestRecordedMateDefense {
     @Test void kingEvasionTriggerRequiresRealCheckingHistoryAndUsesExistingFeatureSwitch() {
         Board before = play(position(54, false), "d6c6", "d8b6");
         assertTrue(before.currentPlayer().isInCheck());
+        assertTrue(CheckingMoves.hasFewEvasions(before, () -> {}));
+        Board twoReplies = play(position(40, false), "b2c2", "a5a2");
+        assertEquals(2, twoReplies.currentPlayer().getLegalMoves().stream().filter(m -> twoReplies.currentPlayer().makeMove(m).getMoveStatus().isDone()).count());
+        assertTrue(CheckingMoves.hasFewEvasions(twoReplies, () -> {}));
+        Board manyReplies = FenUtilities.createGameFromFEN("6k1/8/8/8/1q6/8/8/4K2R w - - 0 1");
+        assertFalse(CheckingMoves.hasFewEvasions(manyReplies, () -> {}));
         Board after = play(before, "c6d7");
         assertTrue(CheckingMoves.allowsEvasionChecks(after));
         Board detached = FenUtilities.createGameFromFEN(FenUtilities.createFENFromGame(after));
@@ -77,6 +83,20 @@ class TestRecordedMateDefense {
         }
         var disabled = new IterativeSearch(() -> 0L, 0, true, true, true, 4096, true, true, new SearchOptions(false, false, false, false)).search(after, limits);
         assertTrue(Math.abs(disabled.score()) < engine.config.EvaluationConfig.MATE_SCORE);
+    }
+
+    @Test void lowNodeKingHuntsKeepACompletedResultAndTheEarlierRecordedDefense() throws Exception {
+        try (var input = getClass().getResourceAsStream("/benchmarks/king-hunt-regressions.tsv");
+             var reader = new java.io.BufferedReader(new java.io.InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8))) {
+            for (String line; (line = reader.readLine()) != null;) {
+                if (line.startsWith("#") || line.startsWith("id\t") || line.isBlank()) continue;
+                String[] row = line.split("\t");
+                Board board = play(FenUtilities.createGameFromFEN(row[1]), row[2].split(" "));
+                var result = new IterativeSearch(() -> 0L).search(board, new SearchLimits(12, Long.parseLong(row[3]), 1));
+                assertTrue(result.completedDepth() >= 1, row[0] + " must retain a completed iteration");
+                if (!row[4].equals("-")) assertEquals(row[4], CoordinateMoveCodec.encode(result.move()), row[0]);
+            }
+        }
     }
 
     @Test void recordedCheckingChainEndsInMateAndTheLastThreeRepliesAreForced() {

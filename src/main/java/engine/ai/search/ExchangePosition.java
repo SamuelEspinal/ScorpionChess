@@ -18,6 +18,25 @@ final class ExchangePosition {
                 (piece.getPieceAlliance().isWhite() ? 1 : -1) * (piece.getPieceType().ordinal() + 1);
     }
 
+    /** King safety for a generated non-castling candidate, restoring this local workspace exactly. */
+    boolean isLegal(Move move) {
+        checkpoint.run();
+        int from = move.getCurrentCoordinate(), to = move.getDestinationCoordinate(), moving = squares[from], victim = squares[to];
+        int ep = move instanceof Move.PawnEnPassantAttack ? move.getAttackedPiece().getPiecePosition() : -1;
+        int epVictim = ep < 0 ? 0 : squares[ep];
+        try {
+            squares[from] = 0;
+            if (ep >= 0) squares[ep] = 0;
+            squares[to] = move instanceof Move.PawnPromotion promotion
+                    ? Integer.signum(moving) * (promotion.getPromotionPieceType().ordinal() + 1) : moving;
+            return safe(Integer.signum(moving));
+        } finally {
+            squares[from] = moving;
+            squares[to] = victim;
+            if (ep >= 0) squares[ep] = epVictim;
+        }
+    }
+
     Integer estimate(Move move) {
         checkpoint.run();
         int from = move.getCurrentCoordinate(), to = move.getDestinationCoordinate(), moving = squares[from];

@@ -455,9 +455,11 @@ public final class IterativeSearch {
             Map<Move, Integer> exchanges = exchangeScores(board, transitions);
             List<Move> moves = profiler == null ? ordered(board, exchanges)
                     : profiler.measure(SearchProfiler.Metric.ORDERING, () -> ordered(board, exchanges));
-            boolean allowCheck = options.quietChecks() && qply < engine.config.SearchPolicyConfig.QUIET_CHECK_PLIES
-                    || threatLine && threatChecks > 0
-                    || options.threatQuiescence() && qply < engine.config.SearchPolicyConfig.KING_EVASION_CHECK_PLIES && CheckingMoves.allowsEvasionChecks(board);
+            boolean ordinaryChecks = options.quietChecks() && qply < engine.config.SearchPolicyConfig.QUIET_CHECK_PLIES
+                    || threatLine && threatChecks > 0;
+            boolean evasionChecks = options.threatQuiescence() && qply < engine.config.SearchPolicyConfig.KING_EVASION_CHECK_PLIES
+                    && CheckingMoves.allowsEvasionChecks(board);
+            boolean allowCheck = ordinaryChecks || evasionChecks;
             for (Move move : moves) {
                 check();
                 boolean quietCheck = !checked && QuietMoveOrdering.isQuiet(move);
@@ -465,6 +467,8 @@ public final class IterativeSearch {
                 var transition = transitions.apply(move);
                 if (!transition.getMoveStatus().isDone()) continue;
                 if (quietCheck && !queenThreat && !transition.getToBoard().currentPlayer().isInCheck()) continue;
+                if (quietCheck && !queenThreat && !ordinaryChecks && evasionChecks
+                        && !CheckingMoves.hasFewEvasions(transition.getToBoard(), this::check)) continue;
                 Value child = quiet(transition.getToBoard(), alpha, beta, ply + 1, remaining - 1, qply + 1,
                         queenEvasions - (queenThreat ? 1 : 0), threatChecks - (quietCheck && !queenThreat && threatLine ? 1 : 0),
                         threatLine || queenThreat);
