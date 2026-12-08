@@ -1,5 +1,6 @@
 package engine.board;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -184,8 +185,9 @@ public final class Board {
     }
 
     private Collection<Move> calculateLegalMoves(final Collection<Piece> pieces) {
-        return pieces.stream().flatMap(piece -> piece.calculateLegalMoves(this).stream())
-                      .collect(Collectors.toList());
+        final Collection<Move> moves = new ArrayList<>();
+        for (Piece piece : pieces) for (Move move : piece.calculateLegalMoves(this)) moves.add(move);
+        return moves;
     }
 
     private static Collection<Piece> calculateActivePieces(final Builder builder,

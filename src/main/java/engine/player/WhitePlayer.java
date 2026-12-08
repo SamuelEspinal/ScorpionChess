@@ -41,8 +41,8 @@ public class WhitePlayer extends Player{
                     && kingSideRook.getPieceAlliance() == getAlliance()
                     && kingSideRook.isFirstMove()
                     && kingSideRook.getPieceType() == ROOK
-                    && Player.calculateAttacksOnTile(61, opponentLegals).isEmpty()
-                    && Player.calculateAttacksOnTile(62, opponentLegals).isEmpty()
+                    && !Player.isTileAttacked(61, opponentLegals)
+                    && !Player.isTileAttacked(62, opponentLegals)
                     && !BoardUtils.isKingPawnTrap(this.board, this.playerKing, 52)) {
                 kingCastles.add(new KingSideCastleMove(
                         this.board, this.playerKing, 62,
@@ -60,8 +60,8 @@ public class WhitePlayer extends Player{
                     && queenSideRook.getPieceAlliance() == getAlliance()
                     && queenSideRook.isFirstMove()
                     && queenSideRook.getPieceType() == ROOK
-                    && Player.calculateAttacksOnTile(59, opponentLegals).isEmpty()
-                    && Player.calculateAttacksOnTile(58, opponentLegals).isEmpty()
+                    && !Player.isTileAttacked(59, opponentLegals)
+                    && !Player.isTileAttacked(58, opponentLegals)
                     && !BoardUtils.isKingPawnTrap(this.board, this.playerKing, 52)) {
                 kingCastles.add(new QueenSideCastleMove(
                         this.board, this.playerKing, 58,

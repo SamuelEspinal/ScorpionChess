@@ -11,8 +11,6 @@ import engine.board.Move.MoveStatus;
 import engine.pieces.Piece;
 
 import static engine.pieces.Piece.PieceType.KING;
-import static java.util.stream.Collectors.collectingAndThen;
-import java.util.stream.Collectors;
 
 public abstract class Player {
 
@@ -26,7 +24,7 @@ public abstract class Player {
            final Collection<Move> opponentLegals) {
         this.board = board;
         this.playerKing = establishKing();
-        this.isInCheck = !calculateAttacksOnTile(this.playerKing.getPiecePosition(), opponentLegals).isEmpty();
+        this.isInCheck = isTileAttacked(this.playerKing.getPiecePosition(), opponentLegals);
         playerLegals.addAll(calculateKingCastles(playerLegals, opponentLegals));
         this.legalMoves = Collections.unmodifiableCollection(playerLegals);
     }
@@ -80,11 +78,9 @@ public abstract class Player {
         return this.legalMoves;
     }
 
-    static Collection<Move> calculateAttacksOnTile(final int tile,
-                                                   final Collection<Move> moves) {
-        return moves.stream()
-                    .filter(move -> move.getDestinationCoordinate() == tile)
-                    .collect(collectingAndThen(Collectors.toList(), Collections::unmodifiableList));
+    static boolean isTileAttacked(final int tile, final Collection<Move> moves) {
+        for (Move move : moves) if (move.getDestinationCoordinate() == tile) return true;
+        return false;
     }
 
     public MoveTransition makeMove(final Move move) {
