@@ -336,7 +336,6 @@ public final class IterativeSearch {
             Move cachedMove = null;
             if (entry != null) {
                 cacheHits++;
-                if (!entry.line().isEmpty()) cachedMove = entry.line().get(0).bind(board);
                 // Before an irreversible move, prior repetition history can change the score.
                 // Exact remaining depth preserves the fixed-horizon search contract.
                 Integer cachedScore = entry.cutoffScore(board, depth, ply, alpha, beta);
@@ -348,6 +347,7 @@ public final class IterativeSearch {
                         return new Value(cachedScore, rebound);
                     }
                 }
+                if (!entry.line().isEmpty()) cachedMove = entry.line().get(0).bind(board);
             }
             boolean white = board.currentPlayer().getAlliance().isWhite();
             if (options.nullMove() && restrictedSearch == 0 && SelectiveSearchPolicy.nullEligible(board, depth, ply, alpha, beta)) {

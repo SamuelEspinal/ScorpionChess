@@ -11,8 +11,12 @@ public final class KingPositionEvaluator {
     private KingPositionEvaluator() {}
 
     public static int phase(Board board) {
+        return Math.min(FULL, phase(board.getWhitePieces()) + phase(board.getBlackPieces()));
+    }
+
+    private static int phase(Iterable<Piece> pieces) {
         int phase = 0;
-        for (Piece piece : board.getAllPieces()) {
+        for (Piece piece : pieces) {
             phase += switch (piece.getPieceType()) {
                 case KNIGHT, BISHOP -> MINOR;
                 case ROOK -> ROOK;
@@ -20,7 +24,7 @@ public final class KingPositionEvaluator {
                 default -> 0;
             };
         }
-        return Math.min(FULL, phase);
+        return phase;
     }
 
     public static int bonus(Board board, Piece king) {

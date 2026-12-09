@@ -2,7 +2,6 @@ package engine.board;
 
 import engine.Alliance;
 import engine.pieces.Piece;
-import java.util.List;
 
 public record GameResult(Reason reason, Alliance winner) {
     public enum Reason {
@@ -39,8 +38,11 @@ public record GameResult(Reason reason, Alliance winner) {
     }
 
     private static GameResult adjudicate(Board board, boolean historyDraws, boolean claimable) {
-        boolean hasMove = board.currentPlayer().getLegalMoves().stream()
-                .anyMatch(m -> board.currentPlayer().makeMove(m).getMoveStatus().isDone());
+        boolean hasMove = false;
+        for (Move move : board.currentPlayer().getLegalMoves()) if (board.currentPlayer().makeMove(move).getMoveStatus().isDone()) {
+            hasMove = true;
+            break;
+        }
         if (!hasMove) {
             return board.currentPlayer().isInCheck()
                     ? new GameResult(Reason.CHECKMATE, board.currentPlayer().getOpponent().getAlliance())
@@ -60,16 +62,19 @@ public record GameResult(Reason reason, Alliance winner) {
 
     /** Conservative standard cases, not a solver for every possible locked dead position. */
     public static boolean insufficientMaterial(Board board) {
-        List<Piece> others = board.getAllPieces().stream()
-                .filter(p -> p.getPieceType() != Piece.PieceType.KING).toList();
-        if (others.isEmpty()) return true;
-        if (others.size() == 1) {
-            var type = others.get(0).getPieceType();
-            return type == Piece.PieceType.BISHOP || type == Piece.PieceType.KNIGHT;
+        int minors = 0, bishops = 0, colours = 0;
+        for (int side = 0; side < 2; side++) for (Piece piece : side == 0 ? board.getWhitePieces() : board.getBlackPieces()) {
+            switch (piece.getPieceType()) {
+                case KING -> { }
+                case BISHOP -> {
+                    minors++;
+                    bishops++;
+                    colours |= 1 << ((piece.getPiecePosition() / 8 + piece.getPiecePosition() % 8) % 2);
+                }
+                case KNIGHT -> minors++;
+                default -> { return false; }
+            }
         }
-        if (others.stream().anyMatch(p -> p.getPieceType() != Piece.PieceType.BISHOP)) return false;
-        long colours = others.stream().map(p -> (p.getPiecePosition() / 8 + p.getPiecePosition() % 8) % 2)
-                .distinct().count();
-        return colours == 1;
+        return minors <= 1 || bishops == minors && (colours == 1 || colours == 2);
     }
 }

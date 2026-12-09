@@ -76,6 +76,31 @@ class TestTranspositionTable {
         assertNotEquals(TranspositionTable.key(pawnFirst), TranspositionTable.key(pawnMoved));
     }
 
+    @Test void reboundLinesPreserveSnapshotHistoryAndCancellationLeavesTheRootUntouched() {
+        Board root = Board.createStandardBoard(), child = play(root, "e2e4");
+        Move first = move(root, "e2e4"), second = move(child, "d7d5");
+        var stored = List.of(TranspositionTable.StoredMove.of(first), TranspositionTable.StoredMove.of(second));
+        List<Move> rebound = TranspositionTable.bindLine(root, stored, () -> {});
+        assertEquals(2, rebound.size());
+        assertSame(root, rebound.get(0).getBoard());
+        Board next = rebound.get(1).getBoard();
+        assertSame(root, next.getTransitionMove().getBoard());
+        assertSame(rebound.get(0), next.getTransitionMove());
+        assertNotNull(next.getEnPassantPawn());
+        assertEquals(square("e4"), next.getEnPassantPawn().getPiecePosition());
+        assertEquals(FenUtilities.createFENFromGame(child), FenUtilities.createFENFromGame(next));
+        Board end = next.currentPlayer().makeMove(rebound.get(1)).getToBoard();
+        assertEquals(FenUtilities.createFENFromGame(play(child, "d7d5")), FenUtilities.createFENFromGame(end));
+        assertSame(next, end.getTransitionMove().getBoard());
+        var checkpoints = new java.util.concurrent.atomic.AtomicInteger();
+        assertThrows(java.util.concurrent.CancellationException.class, () -> TranspositionTable.bindLine(root, stored, () -> {
+            if (checkpoints.incrementAndGet() == 2) throw new java.util.concurrent.CancellationException("stopped");
+        }));
+        assertEquals(2, checkpoints.get());
+        assertEquals(FenUtilities.START_FEN, FenUtilities.createFENFromGame(root));
+        assertNull(TranspositionTable.bindLine(root, List.of(stored.get(1)), () -> {}));
+    }
+
     @TestFactory Stream<DynamicTest> cachedAndUncachedSearchesAgree() {
         return Stream.of(
                 new String[]{FenUtilities.START_FEN, "3"},

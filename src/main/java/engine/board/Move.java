@@ -86,7 +86,7 @@ public abstract class Move {
 
     public Board execute() {
         final Board.Builder builder = new Builder();
-        this.board.currentPlayer().getActivePieces().stream().filter(piece -> !this.movedPiece.equals(piece)).forEach(builder::setPiece);
+        this.board.currentPlayer().getActivePieces().forEach(piece -> { if (!this.movedPiece.equals(piece)) builder.setPiece(piece); });
         this.board.currentPlayer().getOpponent().getActivePieces().forEach(builder::setPiece);
         builder.setPiece(this.movedPiece.movePiece(this));
         builder.setMoveMaker(this.board.currentPlayer().getOpponent().getAlliance());
@@ -165,7 +165,7 @@ public abstract class Move {
         public Board execute() {
             final Board pawnMovedBoard = this.decoratedMove.execute();
             final Board.Builder builder = new Builder();
-            pawnMovedBoard.currentPlayer().getActivePieces().stream().filter(piece -> !this.promotedPawn.equals(piece)).forEach(builder::setPiece);
+            pawnMovedBoard.currentPlayer().getActivePieces().forEach(piece -> { if (!this.promotedPawn.equals(piece)) builder.setPiece(piece); });
             pawnMovedBoard.currentPlayer().getOpponent().getActivePieces().forEach(builder::setPiece);
             builder.setPiece(this.promotionPiece.movePiece(this));
             builder.setMoveMaker(pawnMovedBoard.currentPlayer().getAlliance());
@@ -301,8 +301,8 @@ public abstract class Move {
         @Override
         public Board execute() {
             final Board.Builder builder = new Builder();
-            this.board.currentPlayer().getActivePieces().stream().filter(piece -> !this.movedPiece.equals(piece)).forEach(builder::setPiece);
-            this.board.currentPlayer().getOpponent().getActivePieces().stream().filter(piece -> !piece.equals(this.getAttackedPiece())).forEach(builder::setPiece);
+            this.board.currentPlayer().getActivePieces().forEach(piece -> { if (!this.movedPiece.equals(piece)) builder.setPiece(piece); });
+            this.board.currentPlayer().getOpponent().getActivePieces().forEach(piece -> { if (!piece.equals(this.getAttackedPiece())) builder.setPiece(piece); });
             builder.setPiece(this.movedPiece.movePiece(this));
             builder.setMoveMaker(this.board.currentPlayer().getOpponent().getAlliance());
             builder.setMoveTransition(this);
@@ -327,7 +327,7 @@ public abstract class Move {
         @Override
         public Board execute() {
             final Board.Builder builder = new Builder();
-            this.board.currentPlayer().getActivePieces().stream().filter(piece -> !this.movedPiece.equals(piece)).forEach(builder::setPiece);
+            this.board.currentPlayer().getActivePieces().forEach(piece -> { if (!this.movedPiece.equals(piece)) builder.setPiece(piece); });
             this.board.currentPlayer().getOpponent().getActivePieces().forEach(builder::setPiece);
             final Pawn movedPawn = (Pawn)this.movedPiece.movePiece(this);
             builder.setPiece(movedPawn);

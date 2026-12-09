@@ -13,8 +13,13 @@ public final class CaptureThreatAnalyzer {
 
     public static int score(Player player) {
         check();
-        if (GAIN_PERCENT == 0 || player.getLegalMoves().stream().noneMatch(move -> move.isAttack()
-                && move.getAttackedPiece().getPieceType() != Piece.PieceType.KING)) return 0;
+        if (GAIN_PERCENT == 0) return 0;
+        boolean hasAttack = false;
+        for (var move : player.getLegalMoves()) if (move.isAttack() && move.getAttackedPiece().getPieceType() != Piece.PieceType.KING) {
+            hasAttack = true;
+            break;
+        }
+        if (!hasAttack) return 0;
         int[] gains = new int[64];
         for (var move : player.getLegalMoves()) {
             check();

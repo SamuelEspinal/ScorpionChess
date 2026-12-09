@@ -14,8 +14,8 @@ final class ExchangePosition {
 
     ExchangePosition(Board board, Runnable checkpoint) {
         this.checkpoint = checkpoint;
-        for (Piece piece : board.getAllPieces()) squares[piece.getPiecePosition()] =
-                (piece.getPieceAlliance().isWhite() ? 1 : -1) * (piece.getPieceType().ordinal() + 1);
+        for (Piece piece : board.getWhitePieces()) squares[piece.getPiecePosition()] = piece.getPieceType().ordinal() + 1;
+        for (Piece piece : board.getBlackPieces()) squares[piece.getPiecePosition()] = -(piece.getPieceType().ordinal() + 1);
     }
 
     /** King safety for a generated non-castling candidate, restoring this local workspace exactly. */

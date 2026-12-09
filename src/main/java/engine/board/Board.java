@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import engine.Alliance;
 import engine.player.BlackPlayer;
@@ -34,9 +32,13 @@ public final class Board {
 
     private Board(final Builder builder) {
         this.boardConfig = new Piece[BoardUtils.NUM_TILES];
-        for (Piece piece : builder.boardConfig.values()) this.boardConfig[piece.getPiecePosition()] = piece;
-        this.whitePieces = Collections.unmodifiableCollection(calculateActivePieces(builder, Alliance.WHITE));
-        this.blackPieces = Collections.unmodifiableCollection(calculateActivePieces(builder, Alliance.BLACK));
+        final Collection<Piece> white = new ArrayList<>(), black = new ArrayList<>();
+        for (Piece piece : builder.boardConfig.values()) {
+            this.boardConfig[piece.getPiecePosition()] = piece;
+            (piece.getPieceAlliance().isWhite() ? white : black).add(piece);
+        }
+        this.whitePieces = Collections.unmodifiableCollection(white);
+        this.blackPieces = Collections.unmodifiableCollection(black);
         this.enPassantPawn = builder.enPassantPawn;
         final Collection<Move> whiteStandardMoves = calculateLegalMoves(this.whitePieces);
         final Collection<Move> blackStandardMoves = calculateLegalMoves(this.blackPieces);
@@ -84,13 +86,17 @@ public final class Board {
     }
 
     public Collection<Piece> getAllPieces() {
-        return Stream.concat(this.whitePieces.stream(),
-                             this.blackPieces.stream()).collect(Collectors.toList());
+        final Collection<Piece> pieces = new ArrayList<>(this.whitePieces.size() + this.blackPieces.size());
+        for (Piece piece : this.whitePieces) pieces.add(piece);
+        for (Piece piece : this.blackPieces) pieces.add(piece);
+        return pieces;
     }
 
     public Collection<Move> getAllLegalMoves() {
-        return Stream.concat(this.whitePlayer.getLegalMoves().stream(),
-                             this.blackPlayer.getLegalMoves().stream()).collect(Collectors.toList());
+        final Collection<Move> moves = new ArrayList<>(this.whitePlayer.getLegalMoves().size() + this.blackPlayer.getLegalMoves().size());
+        for (Move move : this.whitePlayer.getLegalMoves()) moves.add(move);
+        for (Move move : this.blackPlayer.getLegalMoves()) moves.add(move);
+        return moves;
     }
 
     public WhitePlayer whitePlayer() {
@@ -188,13 +194,6 @@ public final class Board {
         final Collection<Move> moves = new ArrayList<>();
         for (Piece piece : pieces) for (Move move : piece.calculateLegalMoves(this)) moves.add(move);
         return moves;
-    }
-
-    private static Collection<Piece> calculateActivePieces(final Builder builder,
-                                                           final Alliance alliance) {
-        return builder.boardConfig.values().stream()
-               .filter(piece -> piece.getPieceAlliance() == alliance)
-               .collect(Collectors.toList());
     }
 
     public static class Builder {

@@ -62,16 +62,13 @@ public abstract class Player {
     }
 
     private King establishKing() {
-        return (King) getActivePieces().stream()
-                                       .filter(piece -> piece.getPieceType() == KING)
-                                       .findAny()
-                                       .orElseThrow(() -> new RuntimeException("Error: King not found for player!"));
+        for (Piece piece : getActivePieces()) if (piece.getPieceType() == KING) return (King) piece;
+        throw new RuntimeException("Error: King not found for player!");
     }
 
     private boolean hasEscapeMoves() {
-        return this.legalMoves.stream()
-                              .anyMatch(move -> makeMove(move)
-                              .getMoveStatus().isDone());
+        for (Move move : this.legalMoves) if (makeMove(move).getMoveStatus().isDone()) return true;
+        return false;
     }
 
     public Collection<Move> getLegalMoves() {

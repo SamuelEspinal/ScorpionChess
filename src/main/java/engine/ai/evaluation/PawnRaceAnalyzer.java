@@ -16,9 +16,8 @@ public final class PawnRaceAnalyzer {
     public static int score(Player player) {
         Board board = player.getCurrentBoard();
         if (PROMOTION_RACE_BONUS == 0 || player.isInCheck()) return 0;
-        for (Piece piece : board.getAllPieces()) {
+        for (int side = 0; side < 2; side++) for (Piece piece : side == 0 ? board.getWhitePieces() : board.getBlackPieces())
             if (piece.getPieceType() != Piece.PieceType.KING && piece.getPieceType() != Piece.PieceType.PAWN) return 0;
-        }
         int opponentArrival = Integer.MAX_VALUE;
         for (Piece pawn : player.getOpponent().getActivePieces()) {
             if (pawn.getPieceType() != Piece.PieceType.PAWN) continue;

@@ -65,6 +65,20 @@ public class TestPositionSnapshots {
         assertEquals(32, board.getAllPieces().size());
     }
 
+    @Test
+    void combinedMoveCollectionPreservesSideOrderAndCannotMutateStoredMoves() {
+        Board board = Board.createStandardBoard();
+        List<Move> white = List.copyOf(board.whitePlayer().getLegalMoves()), black = List.copyOf(board.blackPlayer().getLegalMoves());
+        List<Move> expected = new ArrayList<>(white);
+        expected.addAll(black);
+        var combined = board.getAllLegalMoves();
+        assertIterableEquals(expected, combined);
+        combined.clear();
+        assertIterableEquals(white, board.whitePlayer().getLegalMoves());
+        assertIterableEquals(black, board.blackPlayer().getLegalMoves());
+        assertIterableEquals(expected, board.getAllLegalMoves());
+    }
+
     @TestFactory
     Stream<DynamicTest> normalAndSpecialMovesRestoreExactPosition() {
         record Case(String name, String fen, String move) {}

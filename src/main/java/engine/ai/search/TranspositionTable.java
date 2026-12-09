@@ -4,6 +4,7 @@ import engine.board.Board;
 import engine.board.Move;
 import engine.board.PositionKey;
 import engine.pieces.Piece;
+import engine.player.MoveTransition;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,8 +18,12 @@ final class TranspositionTable {
                     move instanceof Move.PawnPromotion p ? p.getPromotionPieceType() : Piece.PieceType.QUEEN);
         }
         Move bind(Board board) {
+            MoveTransition transition = makeTransition(board);
+            return transition.getMoveStatus().isDone() ? transition.getTransitionMove() : null;
+        }
+        MoveTransition makeTransition(Board board) {
             Move move = Move.MoveFactory.createMove(board, from, to, promotion);
-            return board.currentPlayer().makeMove(move).getMoveStatus().isDone() ? move : null;
+            return board.currentPlayer().makeMove(move);
         }
     }
 
@@ -81,13 +86,13 @@ final class TranspositionTable {
     }
 
     static List<Move> bindLine(Board board, List<StoredMove> stored, Runnable checkpoint) {
-        List<Move> line = new ArrayList<>();
+        List<Move> line = new ArrayList<>(stored.size());
         for (StoredMove descriptor : stored) {
             checkpoint.run();
-            Move move = descriptor.bind(board);
-            if (move == null) return null;
-            line.add(move);
-            board = board.currentPlayer().makeMove(move).getToBoard();
+            MoveTransition transition = descriptor.makeTransition(board);
+            if (!transition.getMoveStatus().isDone()) return null;
+            line.add(transition.getTransitionMove());
+            board = transition.getToBoard();
         }
         return List.copyOf(line);
     }

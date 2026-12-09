@@ -33,7 +33,8 @@ public class TestDrawRules {
         return Stream.of("4k3/8/8/8/8/8/8/4K3 w - - 0 1",
                 "4k3/8/8/8/8/8/8/2B1K3 w - - 0 1",
                 "4k3/8/8/8/8/8/8/1N2K3 w - - 0 1",
-                "4kb2/8/8/8/8/8/8/2B1K3 w - - 0 1")
+                "4kb2/8/8/8/8/8/8/2B1K3 w - - 0 1",
+                "4kb2/8/8/8/8/4B3/8/2B1K3 w - - 0 1")
                 .map(text -> DynamicTest.dynamicTest(text, () -> {
                     Board board = FenUtilities.createGameFromFEN(text);
                     assertEquals(GameResult.Reason.INSUFFICIENT_MATERIAL, GameResult.forBoard(board).reason());
@@ -44,7 +45,11 @@ public class TestDrawRules {
     @Test
     void oppositeColourBishopsAndTwoKnightsAreNotAutomaticallyDead() {
         for (String text : List.of("2b1k3/8/8/8/8/8/8/2B1K3 w - - 0 1",
-                "4k3/8/8/8/8/8/8/1N2K1N1 w - - 0 1", ROOK_ENDGAME + "0 1")) {
+                "4k3/8/8/8/8/8/8/1N2K1N1 w - - 0 1",
+                "1n2k3/8/8/8/8/8/8/1N2K3 w - - 0 1",
+                "1n2k3/8/8/8/8/8/8/2B1K3 w - - 0 1",
+                "4k3/8/8/8/8/8/8/2BBK3 w - - 0 1",
+                "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", ROOK_ENDGAME + "0 1")) {
             assertFalse(GameResult.insufficientMaterial(FenUtilities.createGameFromFEN(text)));
         }
     }
