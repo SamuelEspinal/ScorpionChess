@@ -25,7 +25,7 @@ public final class SearchPolicyConfig {
     // Queen-led checking nets: permit up to three follow-up checks in the first six tactical plies.
     public static final int KING_EVASION_CHECK_PLIES = 6, KING_EVASION_MAX_REPLIES = 2;
     // Selective search stays opt-in until held-out matches support promotion. Depths are in plies.
-    public static final boolean NULL_MOVE_ENABLED = false, LMR_ENABLED = false;
+    public static final boolean NULL_MOVE_ENABLED = false, LMR_ENABLED = true;
     public static final int NULL_MIN_DEPTH = 4, NULL_REDUCTION = 2, NULL_MIN_NONPAWN_PIECES = 2;
     public static final int NULL_MIN_NONPAWN_MATERIAL = 1000, NULL_MAX_HALFMOVE_HORIZON = 90;
     public static final int LMR_MIN_DEPTH = 3, LMR_FIRST_REDUCED_MOVE = 5, LMR_REDUCTION = 1;
