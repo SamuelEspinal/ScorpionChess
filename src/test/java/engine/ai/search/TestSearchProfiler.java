@@ -53,6 +53,12 @@ class TestSearchProfiler {
         assertEquals(ordinary.score(), first.result().score());
         assertEquals(ordinary.nodes(), first.result().nodes());
         assertEquals(ordinary.principalVariation(), first.result().principalVariation());
+        assertEquals(first.rootNodes(), second.rootNodes());
+        assertEquals(java.util.Set.of(1, 2), first.rootNodes().keySet());
+        long rootWork = first.rootNodes().values().stream().flatMap(row -> row.values().stream()).mapToLong(Long::longValue).sum();
+        assertTrue(rootWork > 0 && rootWork <= first.result().nodes());
+        assertThrows(UnsupportedOperationException.class, () -> first.rootNodes().clear());
+        assertThrows(UnsupportedOperationException.class, () -> first.rootNodes().get(1).clear());
         for (SearchProfiler.Metric metric : SearchProfiler.Metric.values()) {
             assertEquals(first.costs().get(metric).calls(), second.costs().get(metric).calls());
             assertTrue(first.costs().get(metric).nanos() >= 0);

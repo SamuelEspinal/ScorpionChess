@@ -77,12 +77,27 @@ public final class IterativeSearch {
         return new Run(limits, null, reuseResult, reuseTransitions, new SearchControl()).execute(board);
     }
 
-    public record ProfiledSearch(SearchResult result, Map<SearchProfiler.Metric, SearchProfiler.Sample> costs) {
-        public ProfiledSearch { costs = Map.copyOf(costs); }
+    public record ProfiledSearch(SearchResult result, Map<SearchProfiler.Metric, SearchProfiler.Sample> costs,
+                                 Map<Integer, Map<String, Long>> rootNodes) {
+        public ProfiledSearch {
+            costs = Map.copyOf(costs);
+            Map<Integer, Map<String, Long>> detached = new java.util.HashMap<>();
+            rootNodes.forEach((depth, nodes) -> detached.put(depth, Map.copyOf(nodes)));
+            rootNodes = Map.copyOf(detached);
+        }
+        public ProfiledSearch(SearchResult result, Map<SearchProfiler.Metric, SearchProfiler.Sample> costs) {
+            this(result, costs, Map.of());
+        }
     }
 
     public ProfiledSearch profile(Board board, SearchLimits limits) {
         return profile(board, limits, true);
+    }
+
+    public ProfiledSearch profile(Board board, SearchLimits limits, SearchControl control) {
+        SearchProfiler profiler = new SearchProfiler();
+        SearchResult result = new Run(limits, profiler, true, true, java.util.Objects.requireNonNull(control)).execute(board);
+        return new ProfiledSearch(result, profiler.snapshot(), profiler.rootSnapshot());
     }
 
     ProfiledSearch profile(Board board, SearchLimits limits, boolean reuseResult) {
@@ -92,7 +107,7 @@ public final class IterativeSearch {
     ProfiledSearch profile(Board board, SearchLimits limits, boolean reuseResult, boolean reuseTransitions) {
         SearchProfiler profiler = new SearchProfiler();
         SearchResult result = new Run(limits, profiler, reuseResult, reuseTransitions, new SearchControl()).execute(board);
-        return new ProfiledSearch(result, profiler.snapshot());
+        return new ProfiledSearch(result, profiler.snapshot(), profiler.rootSnapshot());
     }
 
     private record Value(int score, List<Move> line) {}
@@ -334,20 +349,32 @@ public final class IterativeSearch {
             String key = cacheAllowed ? cacheKey(board) : null;
             TranspositionTable.Entry entry = cacheAllowed ? probe(key) : null;
             Move cachedMove = null;
+            if (profiler != null && cacheAllowed && entry == null) profiler.count(SearchProfiler.Metric.CACHE_MISS);
             if (entry != null) {
                 cacheHits++;
                 // Before an irreversible move, prior repetition history can change the score.
                 // Exact remaining depth preserves the fixed-horizon search contract.
                 Integer cachedScore = entry.cutoffScore(board, depth, ply, alpha, beta);
+                if (profiler != null && cachedScore == null) {
+                    profiler.count(switch (entry.rejection(board, depth, ply, alpha, beta)) {
+                        case HISTORY -> SearchProfiler.Metric.CACHE_HISTORY_REJECT;
+                        case CLOCK -> SearchProfiler.Metric.CACHE_CLOCK_REJECT;
+                        case DEPTH -> SearchProfiler.Metric.CACHE_DEPTH_REJECT;
+                        case WINDOW -> SearchProfiler.Metric.CACHE_WINDOW_REJECT;
+                    });
+                }
                 if (cachedScore != null) {
                     List<Move> rebound = bindLine(board, entry);
                     check();
                     if (rebound != null && !rebound.isEmpty()) {
                         cacheCutoffs++;
+                        if (profiler != null) profiler.count(SearchProfiler.Metric.CACHE_CUTOFF);
                         return new Value(cachedScore, rebound);
                     }
+                    if (profiler != null) profiler.count(SearchProfiler.Metric.CACHE_LINE_REJECT);
                 }
                 if (!entry.line().isEmpty()) cachedMove = entry.line().get(0).bind(board);
+                if (profiler != null && cachedMove != null) profiler.count(SearchProfiler.Metric.CACHE_MOVE_HINT);
             }
             boolean white = board.currentPlayer().getAlliance().isWhite();
             if (options.nullMove() && restrictedSearch == 0 && SelectiveSearchPolicy.nullEligible(board, depth, ply, alpha, beta)) {
@@ -388,27 +415,32 @@ public final class IterativeSearch {
                 legalIndex++;
                 List<Move> hint = move.equals(preferred) ? previousPv : List.of();
                 Value child;
-                boolean reduced = options.lateReductions() && restrictedSearch == 0 && !move.equals(preferred)
-                        && !move.equals(protectedCounter) && quietMoves.killerPriority(move, ply) == 0
-                        && quietMoves.historyPriority(move) == 0
-                        && SelectiveSearchPolicy.reduce(board, move, transition.getToBoard(), depth, ply, legalIndex, alpha, beta);
-                if (reduced) {
-                    lmrProbes++;
-                    child = full(transition.getToBoard(), depth - 1 - engine.config.SearchPolicyConfig.LMR_REDUCTION,
-                            alpha, beta, ply + 1, List.of());
-                    if (white ? child.score() > alpha : child.score() < beta) {
-                        lmrResearches++;
-                        child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
-                    }
-                } else if (pvsEnabled && !line.isEmpty() && beta - alpha > 1) {
-                    pvsProbes++;
-                    child = full(transition.getToBoard(), depth - 1, white ? alpha : beta - 1,
-                            white ? alpha + 1 : beta, ply + 1, hint);
-                    if (child.score() > alpha && child.score() < beta) {
-                        pvsResearches++;
-                        child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
-                    }
-                } else child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                long rootStarted = nodes;
+                try {
+                    boolean reduced = options.lateReductions() && restrictedSearch == 0 && !move.equals(preferred)
+                            && !move.equals(protectedCounter) && quietMoves.killerPriority(move, ply) == 0
+                            && quietMoves.historyPriority(move) == 0
+                            && SelectiveSearchPolicy.reduce(board, move, transition.getToBoard(), depth, ply, legalIndex, alpha, beta);
+                    if (reduced) {
+                        lmrProbes++;
+                        child = full(transition.getToBoard(), depth - 1 - engine.config.SearchPolicyConfig.LMR_REDUCTION,
+                                alpha, beta, ply + 1, List.of());
+                        if (white ? child.score() > alpha : child.score() < beta) {
+                            lmrResearches++;
+                            child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                        }
+                    } else if (pvsEnabled && !line.isEmpty() && beta - alpha > 1) {
+                        pvsProbes++;
+                        child = full(transition.getToBoard(), depth - 1, white ? alpha : beta - 1,
+                                white ? alpha + 1 : beta, ply + 1, hint);
+                        if (child.score() > alpha && child.score() < beta) {
+                            pvsResearches++;
+                            child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                        }
+                    } else child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                } finally {
+                    if (profiler != null && ply == 0) profiler.root(depth, move, nodes - rootStarted);
+                }
                 if (white ? child.score() > best : child.score() < best) {
                     best = child.score(); line = prepend(move, child.line());
                 }

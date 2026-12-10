@@ -11,6 +11,7 @@ import java.util.List;
 /** Bounded per-search storage. Keys are checked in full after bucket hashing. */
 final class TranspositionTable {
     enum Bound { EXACT, LOWER, UPPER }
+    enum Rejection { HISTORY, CLOCK, DEPTH, WINDOW }
 
     record StoredMove(int from, int to, Piece.PieceType promotion) {
         static StoredMove of(Move move) {
@@ -29,14 +30,15 @@ final class TranspositionTable {
 
     record Entry(String key, int depth, int score, Bound bound, boolean historySafe, List<StoredMove> line) {
         Entry { line = List.copyOf(line); }
-        Integer cutoffScore(Board board, int requestedDepth, int ply, int alpha, int beta) {
-            if (!historySafe || board.getHalfMoveClock() != 0 || depth != requestedDepth) return null;
+        Rejection rejection(Board board, int requestedDepth, int ply, int alpha, int beta) {
+            if (!historySafe) return Rejection.HISTORY;
+            if (board.getHalfMoveClock() != 0) return Rejection.CLOCK;
+            if (depth != requestedDepth) return Rejection.DEPTH;
             int value = decodeMate(score, ply);
-            return switch (bound) {
-                case EXACT -> value;
-                case LOWER -> value >= beta ? value : null;
-                case UPPER -> value <= alpha ? value : null;
-            };
+            return bound == Bound.LOWER && value < beta || bound == Bound.UPPER && value > alpha ? Rejection.WINDOW : null;
+        }
+        Integer cutoffScore(Board board, int requestedDepth, int ply, int alpha, int beta) {
+            return rejection(board, requestedDepth, ply, alpha, beta) == null ? decodeMate(score, ply) : null;
         }
     }
     private final Entry[] buckets;
