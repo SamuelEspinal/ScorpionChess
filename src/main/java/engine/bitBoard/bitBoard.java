@@ -47,13 +47,12 @@ public class bitBoard {
     public Stack<Long> repetitionPositionHistory;
 
     // Total plies (half-moves) played in game
-    public int plyCount;
+    public long plyCount;
     public bitGameState currentGameState;
     public int fiftyMoveCounter;
     public long zobristKey;
 
     private FenUtility.PositionInfo startPositionInfo;
-    public String currentFEN;
     public String gameStartFEN;
 
     public List<bitMove> allGameMoves;
@@ -65,9 +64,19 @@ public class bitBoard {
     private boolean hasCachedInCheckValue;
 
     public bitBoard() {
-        square = new int[64];
-        loadStartPosition();
+        this(FenUtility.START_POSITION_FEN);
     }
+
+    private bitBoard(String fen) {
+        this(FenUtility.positionFromFen(fen));
+    }
+
+    private bitBoard(FenUtility.PositionInfo info) {
+        square = new int[64];
+        loadPosition(info);
+    }
+
+    public String currentFen() { return FenUtility.currentFen(this, true); }
 
     // Make a move on the board
     public void makeMove(bitMove move, boolean inSearch) {
@@ -81,6 +90,10 @@ public class bitBoard {
         int movedPieceType = bitPiece.pieceType(movedPiece);
         int capturedPiece = isEnPassant ? bitPiece.makePiece(bitPiece.PAWN, opponentColour) : square[targetSquare];
         int capturedPieceType = bitPiece.pieceType(capturedPiece);
+
+        long nextPly = nextPly();
+        int newFiftyMoveCounter = movedPieceType == bitPiece.PAWN || capturedPieceType != bitPiece.NONE
+                ? 0 : Math.addExact(currentGameState.fiftyMoveCounter, 1);
 
         int prevCastleState = currentGameState.castlingRights;
         int prevEnPassantFile = currentGameState.enPassantFile;
@@ -183,15 +196,10 @@ public class bitBoard {
         // Switch side to move
         isWhiteToMove = !isWhiteToMove;
         updateTurn();
-        plyCount++;
-        int newFiftyMoveCounter = currentGameState.fiftyMoveCounter + 1;
+        plyCount = nextPly;
 
         allPiecesBitboard = colourBitboards[WhiteIndex] | colourBitboards[BlackIndex];
         updateSliderBitboards();
-
-        if (movedPieceType == bitPiece.PAWN || capturedPieceType != bitPiece.NONE) {
-            newFiftyMoveCounter = 0;
-        }
 
         bitGameState newState = new bitGameState(capturedPieceType, newEnPassantFile, newCastlingRights, newFiftyMoveCounter, newZobristKey);
         gameStateHistory.push(newState);
@@ -294,21 +302,22 @@ public class bitBoard {
         currentGameState = gameStateHistory.peek();
         updateState();
         plyCount--;
-        currentFEN = FenUtility.currentFen(this, true);
         hasCachedInCheckValue = false;
     }
 
     public void makeNullMove() {
+        long nextPly = nextPly();
+        int nextFifty = Math.addExact(currentGameState.fiftyMoveCounter, 1);
         isWhiteToMove = !isWhiteToMove;
         updateTurn();
 
-        plyCount++;
+        plyCount = nextPly;
 
         long newZobristKey = currentGameState.zobristKey;
         newZobristKey ^= Zobrist.sideToMove;
         newZobristKey ^= Zobrist.enPassantFile[currentGameState.enPassantFile];
 
-        bitGameState newState = new bitGameState(bitPiece.NONE, 0, currentGameState.castlingRights, currentGameState.fiftyMoveCounter + 1, newZobristKey);
+        bitGameState newState = new bitGameState(bitPiece.NONE, 0, currentGameState.castlingRights, nextFifty, newZobristKey);
         currentGameState = newState;
         gameStateHistory.push(currentGameState);
         updateState();
@@ -412,7 +421,7 @@ public class bitBoard {
         int blackCastle = ((posInfo.blackCastleKingside ? 1 << 2 : 0) | ((posInfo.blackCastleQueenside ? 1 << 3 : 0)));
         int castlingRights = whiteCastle | blackCastle;
 
-        plyCount = (posInfo.moveCount - 1) * 2 + (isWhiteToMove ? 0 : 1);
+        plyCount = (posInfo.moveCount - 1L) * 2 + (isWhiteToMove ? 0 : 1);
 
         //Set gamestate (note: calculating zobrist key relies on current game state)
         currentGameState = new bitGameState(bitPiece.NONE, posInfo.epFile, castlingRights, posInfo.fiftyMovePlyCount, 0);
@@ -432,14 +441,12 @@ public class bitBoard {
     }
 
     public static bitBoard createBoard(String fen /* = FenUtility.START_POSITION_FEN */)  {
-        bitBoard board = new bitBoard();
-        board.loadPosition(fen);
-        return board;
+        return new bitBoard(fen);
     }
 
     public static bitBoard createBoard(bitBoard source) {
-        bitBoard board = createBoard(FenUtility.currentFen(source, true));
-        board.startPositionInfo = new FenUtility.PositionInfo(source.gameStartFEN);
+        bitBoard board = new bitBoard(new FenUtility.PositionInfo(source));
+        board.startPositionInfo = source.startPositionInfo;
         board.gameStartFEN = source.gameStartFEN;
         board.allGameMoves = new ArrayList<>(source.allGameMoves);
         board.gameStateHistory.clear();
@@ -448,6 +455,10 @@ public class bitBoard {
         board.repetitionPositionHistory.clear();
         board.repetitionPositionHistory.addAll(source.repetitionPositionHistory);
         return board;
+    }
+
+    public static bitBoard createBoard(engine.board.Board source) {
+        return new bitBoard(new FenUtility.PositionInfo(source));
     }
         
 
@@ -494,7 +505,12 @@ public class bitBoard {
     private void updateState() {
         fiftyMoveCounter = currentGameState.fiftyMoveCounter;
         zobristKey = currentGameState.zobristKey;
-        currentFEN = FenUtility.currentFen(this, true);
+    }
+
+    private long nextPly() {
+        long next = Math.addExact(plyCount, 1);
+        if (next / 2 + 1 > Integer.MAX_VALUE) throw new ArithmeticException("Full-move counter overflow");
+        return next;
     }
 
     void Initialize() {

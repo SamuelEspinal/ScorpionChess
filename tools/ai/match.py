@@ -91,6 +91,23 @@ def played_outcome(board):
     return None
 
 
+def clock_limit(clocks, side, settings, setup_seconds=0):
+    reported = list(clocks)
+    if 'move_overhead_seconds' in settings:
+        overhead = settings['move_overhead_seconds']
+        if not math.isfinite(overhead) or overhead < 0 or not math.isfinite(setup_seconds) or setup_seconds < 0:
+            raise ValueError('Clock overhead/setup must be finite and nonnegative')
+        # Mirror lichess-bot: reduce only the moving side, retaining a 1ms UCI floor.
+        reported[side] = max(.001, reported[side] - overhead - setup_seconds)
+    limit = chess.engine.Limit(white_clock=reported[0], black_clock=reported[1],
+                              white_inc=settings['increment_seconds'], black_inc=settings['increment_seconds'])
+    if 'movetime_seconds' in settings:
+        limit.time = settings['movetime_seconds']
+    if 'nodes' in settings:
+        limit.nodes = settings['nodes']
+    return limit
+
+
 def play_game(engines, specs, opening, candidate_white, settings, pair, number):
     board = chess.Board(opening.get('fen', chess.STARTING_FEN))
     for move in opening.get('moves', []):
@@ -105,23 +122,22 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
     reason, result = 'maximum plies (unfinished)', '*'
     game_id = object()  # python-chess sends ucinewgame when this identity changes.
     for ply in range(settings.get('max_plies', 240)):
+        started = time.monotonic()
         outcome = played_outcome(board)
         if outcome:
             reason, result = outcome.termination.name.lower(), outcome.result()
             break
         engine_index = 0 if board.turn == candidate_white else 1
         side = 0 if board.turn else 1
-        limit = chess.engine.Limit(white_clock=clocks[0], black_clock=clocks[1],
-                                  white_inc=settings['increment_seconds'], black_inc=settings['increment_seconds'])
-        if 'movetime_seconds' in settings:
-            limit.time = settings['movetime_seconds']
-        if 'nodes' in settings:
-            limit.nodes = settings['nodes']
-        started = time.monotonic()
+        clock_before = clocks[side]
         error = None
         protocol = getattr(engines[engine_index], 'protocol', None)
         if isinstance(protocol, TelemetryProtocol):
             protocol.search_strings.clear()
+        setup = time.monotonic() - started if 'move_overhead_seconds' in settings else 0
+        limit = clock_limit(clocks, side, settings, setup)
+        reported_clocks = [limit.white_clock, limit.black_clock]
+        answer = None
         try:
             answer = engines[engine_index].play(board, limit, game=game_id, info=chess.engine.INFO_ALL)
             if answer.move not in board.legal_moves:
@@ -136,6 +152,8 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
             result = '1/2-1/2' if board.has_insufficient_material(not board.turn) else ('0-1' if board.turn else '1-0')
             failure = dict(ply=board.ply(), engine=specs[engine_index]['name'], fen=board.fen(),
                            elapsed_seconds=elapsed, clock_seconds=clocks[side], error=error,
+                           clock_seconds_before=clock_before, uci_clock_seconds=reported_clocks, setup_seconds=setup,
+                           depth=answer.info.get('depth') if answer else None, nodes=answer.info.get('nodes') if answer else None,
                            strings=list(protocol.search_strings) if isinstance(protocol, TelemetryProtocol) else [])
             break
         clocks[side] += settings['increment_seconds']
@@ -143,6 +161,7 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
         score = info.get('score')
         moves.append(dict(ply=board.ply(), engine=specs[engine_index]['name'], fen=board.fen(), move=answer.move.uci(),
                           elapsed_seconds=elapsed, clock_seconds=clocks[side], depth=info.get('depth'),
+                          clock_seconds_before=clock_before, uci_clock_seconds=reported_clocks, setup_seconds=setup,
                           nodes=info.get('nodes'), white_cp=score.white().score() if score else None,
                           white_mate=score.white().mate() if score else None,
                           pv=[move.uci() for move in info.get('pv', [])], string=info.get('string'),
@@ -168,9 +187,12 @@ def run(config, output):
     settings = config['settings']
     if settings['initial_seconds'] <= 0 or settings['increment_seconds'] < 0 or settings.get('max_plies', 240) < 1:
         raise ValueError('Invalid clocks/ply cap')
+    clock_limit([settings['initial_seconds']] * 2, 0, settings)
     manifest = dict(config=config, engines=[fingerprint(spec) for spec in specs],
                     timestamp=datetime.now(timezone.utc).isoformat(), python_chess=chess.__version__,
-                    policy='Paired colours; independent rules; completed threefold/50-move positions claimed uniformly; '
+                    policy='Paired colours; independent rules; configured active-side overhead plus measured setup '
+                           'subtracted from UCI clock only; full wall time debited from real clock; '
+                           'completed threefold/50-move positions claimed uniformly; '
                            'optional intended-move claims never forced; maximum plies unfinished.')
     (output / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
     rows = []

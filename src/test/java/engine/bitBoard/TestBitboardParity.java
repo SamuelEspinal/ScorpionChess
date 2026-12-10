@@ -32,7 +32,7 @@ class TestBitboardParity {
                 + ":" + b.friendlyOrthogonalSliders + ":" + b.friendlyDiagonalSliders + ":" + b.enemyOrthogonalSliders + ":" + b.enemyDiagonalSliders
                 + ":" + b.moveColour + ":" + b.opponentColour + ":" + b.moveColourIndex + ":" + b.opponentColourIndex
                 + ":" + b.fiftyMoveCounter + ":" + b.zobristKey + ":" + b.currentGameState.getCapturedPieceType()
-                + ":" + b.totalPieceCountWithoutPawnsAndKings + ":" + b.currentFEN + ":" + b.gameStartFEN
+                + ":" + b.totalPieceCountWithoutPawnsAndKings + ":" + b.currentFen() + ":" + b.gameStartFEN
                 + b.repetitionPositionHistory + b.allGameMoves.stream().map(bitMove::getValue).toList()
                 + list(b.pawns) + list(b.knights) + list(b.bishops) + list(b.rooks) + list(b.queens);
     }
@@ -57,7 +57,7 @@ class TestBitboardParity {
         assertEquals(Zobrist.calculateZobristKey(b), b.zobristKey);
         assertEquals(b.zobristKey, b.currentGameState.getZobristKey());
         assertEquals(b.fiftyMoveCounter, b.currentGameState.getFiftyMoveCounter());
-        assertEquals(FenUtility.currentFen(b, true), b.currentFEN);
+        assertEquals(FenUtility.currentFen(b, true), b.currentFen());
         for (var row : List.of(b.pawns, b.knights, b.bishops, b.rooks, b.queens)) {
             for (int side = 0; side < 2; side++) {
                 int previous = -1;
@@ -95,6 +95,35 @@ class TestBitboardParity {
         assertEquals(searching, state(board));
         board.unmakeMove(move, true);
         assertEquals(before, state(board));
+    }
+
+    @Test void maximumFenCountersRoundTripAndOverflowFailsBeforeMutation() {
+        for (String side : List.of("w", "b")) {
+            String fen = "7k/8/8/8/8/8/8/7K " + side + " - - 0 2147483646";
+            bitBoard board = bitBoard.createBoard(fen);
+            assertEquals(fen, board.currentFen());
+            String before = state(board);
+            bitMove move = GENERATOR.legalMoves(board, false).get(0);
+            board.makeMove(move, true);
+            assertEquals(side.equals("b") ? 2147483647L : 2147483646L, board.plyCount / 2 + 1);
+            board.unmakeMove(move, true);
+            assertEquals(before, state(board));
+        }
+        bitBoard board = bitBoard.createBoard("7k/8/8/8/8/8/8/7K b - - 0 2147483646");
+        for (int i = 0; i < 2; i++) board.makeMove(GENERATOR.legalMoves(board, false).get(0), true);
+        String before = state(board);
+        assertEquals(before, state(bitBoard.createBoard(board)));
+        bitMove move = GENERATOR.legalMoves(board, false).get(0);
+        assertThrows(ArithmeticException.class, () -> board.makeMove(move, true));
+        assertThrows(ArithmeticException.class, board::makeNullMove);
+        assertEquals(before, state(board));
+        bitBoard half = bitBoard.createBoard("7k/8/8/8/8/8/8/7K w - - 2147483646 1");
+        half.makeMove(GENERATOR.legalMoves(half, false).get(0), true);
+        String halfBefore = state(half);
+        bitMove halfMove = GENERATOR.legalMoves(half, false).get(0);
+        assertThrows(ArithmeticException.class, () -> half.makeMove(halfMove, true));
+        assertThrows(ArithmeticException.class, half::makeNullMove);
+        assertEquals(halfBefore, state(half));
     }
 
     private static long rays(int square, long blockers, boolean rook) {

@@ -4,7 +4,7 @@ import java.util.Arrays;
 
 /** Canonical square order makes capture/unmake restore the list exactly. */
 public final class bitPieceList {
-    private final int[] occupiedSquares;
+    private int[] occupiedSquares;
     private int numPieces;
     public bitPieceList(int maxPieceCount) { occupiedSquares = new int[maxPieceCount]; }
     public bitPieceList() { this(16); }
@@ -15,7 +15,8 @@ public final class bitPieceList {
     }
     public void addPieceAtSquare(int square) {
         int index = Arrays.binarySearch(occupiedSquares, 0, numPieces, square);
-        if (square < 0 || square > 63 || index >= 0 || numPieces == occupiedSquares.length) throw new IllegalArgumentException("Invalid piece insertion");
+        if (square < 0 || square > 63 || index >= 0 || numPieces == 64) throw new IllegalArgumentException("Invalid piece insertion");
+        if (numPieces == occupiedSquares.length) occupiedSquares = Arrays.copyOf(occupiedSquares, Math.min(64, Math.max(1, numPieces * 2)));
         index = -index - 1;
         System.arraycopy(occupiedSquares, index, occupiedSquares, index + 1, numPieces - index);
         occupiedSquares[index] = square;

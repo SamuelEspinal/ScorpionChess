@@ -57,6 +57,31 @@ class TestUciEngine {
         }
     }
 
+    @Test void bitboardSelectionIsCapturedAndChangingItRevokesOldJobOutput() {
+        List<Boolean> seen = new ArrayList<>();
+        UciEngine[] active = new UciEngine[1];
+        try (Rig rig = new Rig((board, limits, control) -> {
+            seen.add(control.options().bitboards());
+            if (seen.size() == 1) {
+                active[0].accept("setoption name UseBitboards value false");
+                assertTrue(control.options().bitboards());
+            }
+            return new IterativeSearch(control.options()).search(board, limits, control);
+        })) {
+            active[0] = rig.engine;
+            rig.command("uci");
+            assertTrue(rig.lines.contains("option name UseBitboards type check default " + engine.config.SearchPolicyConfig.BITBOARDS_ENABLED));
+            rig.command("setoption name UseBitboards value true");
+            rig.command("go depth 2 nodes 5000");
+            rig.run();
+            assertFalse(rig.lines.stream().anyMatch(line -> line.startsWith("bestmove ")));
+            rig.command("go depth 2 nodes 5000");
+            rig.run();
+            assertEquals(List.of(true, false), seen);
+            assertEquals(1, rig.lines.stream().filter(line -> line.startsWith("bestmove ")).count());
+        }
+    }
+
     @Test void positionIsTransactionalIncludingUnderpromotionCastlingAndEnPassant() {
         try (Rig rig = new Rig()) {
             rig.command("position startpos moves e2e4 e7e5 g1f3");

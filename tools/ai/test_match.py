@@ -5,12 +5,42 @@ import chess
 import chess.engine
 import chess.pgn
 import io
-from match import TelemetryProtocol, play_game, played_outcome, score_result, statistics
+from match import TelemetryProtocol, clock_limit, play_game, played_outcome, score_result, statistics
 
 
 class MatchTests(unittest.TestCase):
     specs = [{'name': 'Candidate'}, {'name': 'Reference'}]
     settings = dict(initial_seconds=30, increment_seconds=.1, max_plies=2)
+
+    def test_bridge_reserve_only_reduces_active_clock_and_preserves_raw_default(self):
+        for side in [0, 1]:
+            limit = clock_limit([30, 20], side, dict(self.settings, move_overhead_seconds=2), .25)
+            self.assertEqual([27.75, 20] if side == 0 else [30, 17.75], [limit.white_clock, limit.black_clock])
+            self.assertEqual(.1, limit.white_inc)
+            self.assertIsNone(limit.time)
+            self.assertIsNone(limit.nodes)
+        raw = clock_limit([30, 20], 0, self.settings, .25)
+        self.assertEqual([30, 20], [raw.white_clock, raw.black_clock])
+        low = clock_limit([.2, 20], 0, dict(self.settings, move_overhead_seconds=2))
+        self.assertEqual(.001, low.white_clock)
+        for overhead in [-1, float('nan'), float('inf')]:
+            with self.assertRaises(ValueError):
+                clock_limit([30, 20], 0, dict(self.settings, move_overhead_seconds=overhead))
+
+    def test_reserved_clock_reports_setup_but_full_wall_time_is_still_charged(self):
+        seen = []
+        class Legal:
+            def play(self, board, limit, **kwargs):
+                seen.append(limit)
+                return chess.engine.PlayResult(next(iter(board.legal_moves)), None)
+        with patch('match.time.monotonic', side_effect=[0, .25, 3]):
+            _, row = play_game([Legal(), Legal()], self.specs, dict(name='start'), True,
+                              dict(self.settings, max_plies=1, move_overhead_seconds=2), 0, 1)
+        self.assertEqual(27.75, seen[0].white_clock)
+        self.assertEqual(30, seen[0].black_clock)
+        self.assertEqual(27.1, row['moves'][0]['clock_seconds'])
+        self.assertEqual(30, row['moves'][0]['clock_seconds_before'])
+        self.assertEqual(.25, row['moves'][0]['setup_seconds'])
 
     def test_all_iteration_strings_are_kept_instead_of_only_the_last(self):
         async def create():

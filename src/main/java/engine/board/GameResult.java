@@ -43,6 +43,15 @@ public record GameResult(Reason reason, Alliance winner) {
             hasMove = true;
             break;
         }
+        return adjudicate(board, historyDraws, claimable, hasMove);
+    }
+
+    /** Search backend supplies exact legal-move availability; history and mate precedence stay shared. */
+    public static GameResult forSearch(Board board, boolean continuation, boolean withoutHistory, boolean hasLegalMove) {
+        return adjudicate(board, !withoutHistory, continuation && !withoutHistory, hasLegalMove);
+    }
+
+    private static GameResult adjudicate(Board board, boolean historyDraws, boolean claimable, boolean hasMove) {
         if (!hasMove) {
             return board.currentPlayer().isInCheck()
                     ? new GameResult(Reason.CHECKMATE, board.currentPlayer().getOpponent().getAlliance())

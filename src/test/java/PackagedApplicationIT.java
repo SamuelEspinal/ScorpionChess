@@ -39,6 +39,12 @@ public class PackagedApplicationIT {
             var root = engine.board.Board.createStandardBoard();
             for (String move : new String[]{"e2e4", "e7e5"}) root = root.currentPlayer().makeMove(engine.board.CoordinateMoveCodec.decode(root, move)).getToBoard();
             assertTrue(root.currentPlayer().makeMove(engine.board.CoordinateMoveCodec.decode(root, best)).getMoveStatus().isDone());
+            for (boolean bits : new boolean[]{false, true}) {
+                input.println("setoption name UseBitboards value " + bits);
+                input.println("position fen 6k1/8/8/3pP3/8/8/8/6K1 w - d6 0 1");
+                input.println("go depth 2 searchmoves e5d6");
+                assertEquals("bestmove e5d6", readUntil(output, readerWorker, "bestmove "));
+            }
             input.println("position startpos");
             input.println("go depth 1 searchmoves g1f3");
             assertEquals("bestmove g1f3", readUntil(output, readerWorker, "bestmove "));

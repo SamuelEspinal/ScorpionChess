@@ -125,6 +125,7 @@ public final class IterativeSearch {
         long nodes, pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh;
         long nullProbes, nullCutoffs, lmrProbes, lmrResearches;
         int restrictedSearch, syntheticSearch;
+        BitboardPosition position;
         final QuietMoveOrdering quietMoves = new QuietMoveOrdering(historyEnabled, counterEnabled);
         long cacheHits, cacheCutoffs;
         final TranspositionTable table = cacheCapacity == 0 ? null : new TranspositionTable(cacheCapacity);
@@ -148,6 +149,9 @@ public final class IterativeSearch {
                     : profiler.measure(SearchProfiler.Metric.TERMINAL, () -> resultFor(board, ply));
         }
         GameResult resultFor(Board board, int ply) {
+            if (position != null && position.snapshot() == board) {
+                return GameResult.forSearch(board, ply != 0, syntheticSearch != 0, position.hasLegalMove());
+            }
             if (syntheticSearch != 0) return GameResult.forSearchWithoutHistory(board);
             return ply == 0 ? GameResult.forBoard(board) : GameResult.forSearchContinuation(board);
         }
@@ -164,6 +168,9 @@ public final class IterativeSearch {
         }
 
         MoveTransition validate(Move move) {
+            if (position != null && move.getBoard() == position.snapshot() && !position.kingSafe(move)) {
+                return new MoveTransition(move.getBoard(), move.getBoard(), move, Move.MoveStatus.LEAVES_PLAYER_IN_CHECK);
+            }
             return profiler == null ? move.getBoard().currentPlayer().makeMove(move)
                     : profiler.measure(SearchProfiler.Metric.MOVE_VALIDATION, () -> move.getBoard().currentPlayer().makeMove(move));
         }
@@ -213,6 +220,7 @@ public final class IterativeSearch {
 
         SearchResult execute(Board board) {
             cancelled();
+            if (options.bitboards()) position = new BitboardPosition(board);
             Move best = Move.MoveFactory.getNullMove();
             int legalCount = 0;
             boolean timedPlay = limits.maxNodes() == Long.MAX_VALUE && limits.maxMillis() != Long.MAX_VALUE;
@@ -340,6 +348,29 @@ public final class IterativeSearch {
         }
 
         Value full(Board board, int depth, int alpha, int beta, int ply, List<Move> previousPv) {
+            BitboardPosition parent = position;
+            boolean pushed = enter(board);
+            try { return fullNode(board, depth, alpha, beta, ply, previousPv); }
+            finally { leave(parent, pushed); }
+        }
+
+        boolean enter(Board board) {
+            if (position == null || position.snapshot() == board) return false;
+            if (board.getTransitionMove().getBoard() == position.snapshot()) {
+                position.pushSnapshot(board);
+                return true;
+            }
+            // Synthetic null snapshots own a separate workspace and retain their distinct history domain.
+            position = new BitboardPosition(board);
+            return false;
+        }
+
+        void leave(BitboardPosition parent, boolean pushed) {
+            if (pushed) position.pop();
+            position = parent;
+        }
+
+        Value fullNode(Board board, int depth, int alpha, int beta, int ply, List<Move> previousPv) {
             if (depth == 0) return quiet(board, alpha, beta, ply, 8, 0);
             visit();
             GameResult result = adjudicate(board, ply);
@@ -468,6 +499,13 @@ public final class IterativeSearch {
         }
 
         Value quiet(Board board, int alpha, int beta, int ply, int remaining, int qply, int queenEvasions, int threatChecks, boolean threatLine) {
+            BitboardPosition parent = position;
+            boolean pushed = enter(board);
+            try { return quietNode(board, alpha, beta, ply, remaining, qply, queenEvasions, threatChecks, threatLine); }
+            finally { leave(parent, pushed); }
+        }
+
+        Value quietNode(Board board, int alpha, int beta, int ply, int remaining, int qply, int queenEvasions, int threatChecks, boolean threatLine) {
             visit();
             GameResult result = adjudicate(board, ply);
             if (result.isTerminal()) return new Value(terminal(board, result, ply), List.of());

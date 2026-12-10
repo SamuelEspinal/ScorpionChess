@@ -184,6 +184,53 @@ public class FenUtility {
         // (starts at 1 and increments after black's move)
         public int moveCount;
 
+        /** Translate an already validated immutable snapshot, retaining the full internal counter range. */
+        public PositionInfo(engine.board.Board source) {
+            this(pgn.FenUtilities.createFENFromGame(source), snapshotSquares(source), source.currentPlayer().getAlliance().isWhite(),
+                    source.getCastlingRights(), source.getEnPassantPawn() == null ? 0 : source.getEnPassantPawn().getPiecePosition() % 8 + 1,
+                    source.getHalfMoveClock(), source.getFullMoveNumber());
+        }
+
+        public PositionInfo(bitBoard source) {
+            this(source.currentFen(), java.util.Arrays.stream(source.square).boxed().toList(), source.isWhiteToMove,
+                    ((source.currentGameState.castlingRights & 1) != 0 ? "K" : "")
+                            + ((source.currentGameState.castlingRights & 2) != 0 ? "Q" : "")
+                            + ((source.currentGameState.castlingRights & 4) != 0 ? "k" : "")
+                            + ((source.currentGameState.castlingRights & 8) != 0 ? "q" : ""),
+                    source.currentGameState.enPassantFile, source.fiftyMoveCounter, Math.toIntExact(source.plyCount / 2 + 1));
+        }
+
+        private PositionInfo(String fen, List<Integer> squares, boolean white, String rights, int ep, int half, int full) {
+            this.fen = fen;
+            this.squares = ImmutableList.copyOf(squares);
+            whiteToMove = white;
+            whiteCastleKingside = rights.indexOf('K') >= 0;
+            whiteCastleQueenside = rights.indexOf('Q') >= 0;
+            blackCastleKingside = rights.indexOf('k') >= 0;
+            blackCastleQueenside = rights.indexOf('q') >= 0;
+            epFile = ep;
+            fiftyMovePlyCount = half;
+            moveCount = full;
+        }
+
+        private static List<Integer> snapshotSquares(engine.board.Board source) {
+            List<Integer> squares = new ArrayList<>(64);
+            for (int i = 0; i < 64; i++) {
+                var piece = source.getPiece(i ^ 56);
+                if (piece == null) { squares.add(bitPiece.NONE); continue; }
+                int type = switch (piece.getPieceType()) {
+                    case KING -> bitPiece.KING;
+                    case PAWN -> bitPiece.PAWN;
+                    case KNIGHT -> bitPiece.KNIGHT;
+                    case BISHOP -> bitPiece.BISHOP;
+                    case ROOK -> bitPiece.ROOK;
+                    case QUEEN -> bitPiece.QUEEN;
+                };
+                squares.add(bitPiece.makePiece(type, piece.getPieceAlliance().isWhite()));
+            }
+            return squares;
+        }
+
         public PositionInfo(String fen) {
             pgn.FenUtilities.createGameFromFEN(fen); // Validate all six fields before any mutable board is changed.
             this.fen = fen;

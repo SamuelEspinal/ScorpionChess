@@ -56,14 +56,24 @@ public final class MoveGenerator {
             }
             if (type == bitPiece.KING && !capturesOnly && !evasions) castles(board, candidates, from, white);
         }
-        int kingIndex = white ? 0 : 1;
-        for (bitMove move : candidates) {
-            board.makeMove(move, true);
-            try {
-                if (!isSquareAttacked(board, board.kingSquare[kingIndex], !white)) legal.add(move);
-            } finally { board.unmakeMove(move, true); }
-        }
+        for (bitMove move : candidates) if (leavesKingSafe(board, move)) legal.add(move);
         return List.copyOf(legal);
+    }
+
+    /** King safety for a generated pseudo-legal candidate; does not validate movement or castling rights. */
+    public static boolean leavesKingSafe(bitBoard board, bitMove move) {
+        int from = move.getStartSquare(), to = move.getTargetSquare();
+        boolean white = board.isWhiteToMove;
+        long fromBit = 1L << from, toBit = 1L << to;
+        long captured = board.colourBitboards[white ? 1 : 0] & toBit;
+        if (move.getMoveFlag() == bitMove.EnPassantCaptureFlag) captured |= 1L << (to + (white ? -8 : 8));
+        long occupancy = (board.allPiecesBitboard & ~fromBit & ~captured) | toBit;
+        if (move.getMoveFlag() == bitMove.CastleFlag) {
+            int rookFrom = to > from ? to + 1 : to - 2, rookTo = to > from ? to - 1 : to + 1;
+            occupancy = (occupancy & ~(1L << rookFrom)) | (1L << rookTo);
+        }
+        int king = bitPiece.pieceType(board.square[from]) == bitPiece.KING ? to : board.kingSquare[white ? 0 : 1];
+        return !attacked(board, king, !white, occupancy, captured);
     }
 
     private void pawns(bitBoard b, List<bitMove> moves, int from, boolean white, boolean capturesOnly) {
@@ -107,12 +117,16 @@ public final class MoveGenerator {
         return attacked(board, square, byWhite, board.allPiecesBitboard);
     }
     private static boolean attacked(bitBoard b, int square, boolean white, long occupancy) {
+        return attacked(b, square, white, occupancy, 0);
+    }
+    private static boolean attacked(bitBoard b, int square, boolean white, long occupancy, long captured) {
         int colour = white ? bitPiece.WHITE : bitPiece.BLACK;
-        long pawns = b.pieceBitboards[bitPiece.PAWN | colour];
+        long available = ~captured;
+        long pawns = b.pieceBitboards[bitPiece.PAWN | colour] & available;
         if ((BitBoardUtility.pawnAttacks(pawns, white) & (1L << square)) != 0) return true;
-        if ((BitBoardUtility.KNIGHT_ATTACKS[square] & b.pieceBitboards[bitPiece.KNIGHT | colour]) != 0) return true;
-        if ((BitBoardUtility.KING_MOVES[square] & b.pieceBitboards[bitPiece.KING | colour]) != 0) return true;
-        if ((Magic.getRookAttacks(square, occupancy) & (b.pieceBitboards[bitPiece.ROOK | colour] | b.pieceBitboards[bitPiece.QUEEN | colour])) != 0) return true;
-        return (Magic.getBishopAttacks(square, occupancy) & (b.pieceBitboards[bitPiece.BISHOP | colour] | b.pieceBitboards[bitPiece.QUEEN | colour])) != 0;
+        if ((BitBoardUtility.KNIGHT_ATTACKS[square] & b.pieceBitboards[bitPiece.KNIGHT | colour] & available) != 0) return true;
+        if ((BitBoardUtility.KING_MOVES[square] & b.pieceBitboards[bitPiece.KING | colour] & available) != 0) return true;
+        if ((Magic.getRookAttacks(square, occupancy) & (b.pieceBitboards[bitPiece.ROOK | colour] | b.pieceBitboards[bitPiece.QUEEN | colour]) & available) != 0) return true;
+        return (Magic.getBishopAttacks(square, occupancy) & (b.pieceBitboards[bitPiece.BISHOP | colour] | b.pieceBitboards[bitPiece.QUEEN | colour]) & available) != 0;
     }
 }
