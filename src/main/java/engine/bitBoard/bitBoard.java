@@ -43,18 +43,18 @@ public class bitBoard {
     public int opponentColour =isWhiteToMove ? bitPiece.BLACK : bitPiece.WHITE;
     public int moveColourIndex = isWhiteToMove ? WhiteIndex : BlackIndex;
     public int opponentColourIndex = isWhiteToMove ? BlackIndex : WhiteIndex;
-    // List of (hashed) positions since last pawn move or capture (for detecting repetitions)
+    // Played hashes from the loaded root; the halfmove clock bounds the reversible window.
     public Stack<Long> repetitionPositionHistory;
 
     // Total plies (half-moves) played in game
     public int plyCount;
     public bitGameState currentGameState;
-    public int fiftyMoveCounter = currentGameState.fiftyMoveCounter;
-    public long zobristKey = currentGameState.zobristKey;
+    public int fiftyMoveCounter;
+    public long zobristKey;
 
     private FenUtility.PositionInfo startPositionInfo;
-    public String currentFEN = FenUtility.currentFen(this, true);
-    public String gameStartFEN = startPositionInfo.fen;
+    public String currentFEN;
+    public String gameStartFEN;
 
     public List<bitMove> allGameMoves;
 
@@ -66,6 +66,7 @@ public class bitBoard {
 
     public bitBoard() {
         square = new int[64];
+        loadStartPosition();
     }
 
     // Make a move on the board
@@ -104,8 +105,8 @@ public class bitBoard {
 
             // Remove captured piece from bitboards and piece list
             allPieceLists[capturedPiece].removePieceAtSquare(captureSquare);
-            BitBoardUtility.toggleSquare(pieceBitboards[capturedPiece], captureSquare);
-            BitBoardUtility.toggleSquare(colourBitboards[opponentColourIndex], captureSquare);
+            pieceBitboards[capturedPiece] = BitBoardUtility.toggleSquare(pieceBitboards[capturedPiece], captureSquare);
+            colourBitboards[opponentColourIndex] = BitBoardUtility.toggleSquare(colourBitboards[opponentColourIndex], captureSquare);
             newZobristKey ^= Zobrist.piecesArray[capturedPiece][captureSquare];
         }
 
@@ -122,8 +123,8 @@ public class bitBoard {
                 int castlingRookToIndex = (kingside) ? targetSquare - 1 : targetSquare + 1;
 
                 //Update rook position
-                BitBoardUtility.toggleSquares(pieceBitboards[rookPiece], castlingRookFromIndex, castlingRookToIndex);
-                BitBoardUtility.toggleSquares(colourBitboards[moveColourIndex], castlingRookFromIndex, castlingRookToIndex);
+                pieceBitboards[rookPiece] = BitBoardUtility.toggleSquares(pieceBitboards[rookPiece], castlingRookFromIndex, castlingRookToIndex);
+                colourBitboards[moveColourIndex] = BitBoardUtility.toggleSquares(colourBitboards[moveColourIndex], castlingRookFromIndex, castlingRookToIndex);
                 allPieceLists[rookPiece].movePiece(castlingRookFromIndex, castlingRookToIndex);
                 square[castlingRookFromIndex] = bitPiece.NONE;
                 square[castlingRookToIndex] = bitPiece.ROOK | moveColour;
@@ -140,8 +141,8 @@ public class bitBoard {
             int promotionPiece = bitPiece.makePiece(promotionPieceType, moveColour);
 
             // Remove pawn from promotion square and add promoted piece instead
-            BitBoardUtility.toggleSquare(pieceBitboards[movedPiece], targetSquare);
-            BitBoardUtility.toggleSquare(pieceBitboards[promotionPiece], targetSquare);
+            pieceBitboards[movedPiece] = BitBoardUtility.toggleSquare(pieceBitboards[movedPiece], targetSquare);
+            pieceBitboards[promotionPiece] = BitBoardUtility.toggleSquare(pieceBitboards[promotionPiece], targetSquare);
             allPieceLists[movedPiece].removePieceAtSquare(targetSquare);
             allPieceLists[promotionPiece].addPieceAtSquare(targetSquare);
             square[targetSquare] = promotionPiece;
@@ -181,6 +182,7 @@ public class bitBoard {
 
         // Switch side to move
         isWhiteToMove = !isWhiteToMove;
+        updateTurn();
         plyCount++;
         int newFiftyMoveCounter = currentGameState.fiftyMoveCounter + 1;
 
@@ -188,15 +190,13 @@ public class bitBoard {
         updateSliderBitboards();
 
         if (movedPieceType == bitPiece.PAWN || capturedPieceType != bitPiece.NONE) {
-            if (!inSearch) {
-                repetitionPositionHistory.clear();
-            }
             newFiftyMoveCounter = 0;
         }
 
         bitGameState newState = new bitGameState(capturedPieceType, newEnPassantFile, newCastlingRights, newFiftyMoveCounter, newZobristKey);
         gameStateHistory.push(newState);
         currentGameState = newState;
+        updateState();
         hasCachedInCheckValue = false;
 
         if (!inSearch) {
@@ -209,6 +209,7 @@ public class bitBoard {
     public void unmakeMove(bitMove move, boolean inSearch) {
         // Swap colour to move
         isWhiteToMove = !isWhiteToMove;
+        updateTurn();
 
         boolean undoingWhiteMove = isWhiteToMove;
 
@@ -233,8 +234,8 @@ public class bitBoard {
 
             allPieceLists[promotedPiece].removePieceAtSquare(movedTo);
             allPieceLists[movedPiece].addPieceAtSquare(movedTo);
-            BitBoardUtility.toggleSquare(pieceBitboards[promotedPiece], movedTo);
-            BitBoardUtility.toggleSquare(pieceBitboards[pawnPiece], movedTo);
+            pieceBitboards[promotedPiece] = BitBoardUtility.toggleSquare(pieceBitboards[promotedPiece], movedTo);
+            pieceBitboards[pawnPiece] = BitBoardUtility.toggleSquare(pieceBitboards[pawnPiece], movedTo);
         }
 
         movePiece(movedPiece, movedTo, movedFrom);
@@ -252,8 +253,8 @@ public class bitBoard {
             }
 
             // Add back captured piece
-            BitBoardUtility.toggleSquare(pieceBitboards[capturedPiece], captureSquare);
-            BitBoardUtility.toggleSquare(colourBitboards[opponentColourIndex], captureSquare);
+            pieceBitboards[capturedPiece] = BitBoardUtility.toggleSquare(pieceBitboards[capturedPiece], captureSquare);
+            colourBitboards[opponentColourIndex] = BitBoardUtility.toggleSquare(colourBitboards[opponentColourIndex], captureSquare);
             allPieceLists[capturedPiece].addPieceAtSquare(captureSquare);
             square[captureSquare] = capturedPiece;
         }
@@ -270,8 +271,8 @@ public class bitBoard {
                 int rookSquareAfterCastling = kingside ? movedTo - 1 : movedTo + 1;
 
                 // Undo castling by returning rook to original square
-                BitBoardUtility.toggleSquares(pieceBitboards[rookPiece], rookSquareAfterCastling, rookSquareBeforeCastling);
-                BitBoardUtility.toggleSquares(colourBitboards[moveColourIndex], rookSquareAfterCastling, rookSquareBeforeCastling);
+                pieceBitboards[rookPiece] = BitBoardUtility.toggleSquares(pieceBitboards[rookPiece], rookSquareAfterCastling, rookSquareBeforeCastling);
+                colourBitboards[moveColourIndex] = BitBoardUtility.toggleSquares(colourBitboards[moveColourIndex], rookSquareAfterCastling, rookSquareBeforeCastling);
                 square[rookSquareAfterCastling] = bitPiece.NONE;
                 square[rookSquareBeforeCastling] = rookPiece;
                 allPieceLists[rookPiece].movePiece(rookSquareAfterCastling, rookSquareBeforeCastling);
@@ -291,12 +292,15 @@ public class bitBoard {
         // Go back to previous state
         gameStateHistory.pop();
         currentGameState = gameStateHistory.peek();
+        updateState();
         plyCount--;
+        currentFEN = FenUtility.currentFen(this, true);
         hasCachedInCheckValue = false;
     }
 
     public void makeNullMove() {
         isWhiteToMove = !isWhiteToMove;
+        updateTurn();
 
         plyCount++;
 
@@ -307,19 +311,20 @@ public class bitBoard {
         bitGameState newState = new bitGameState(bitPiece.NONE, 0, currentGameState.castlingRights, currentGameState.fiftyMoveCounter + 1, newZobristKey);
         currentGameState = newState;
         gameStateHistory.push(currentGameState);
+        updateState();
         updateSliderBitboards();
-        hasCachedInCheckValue = true;
-        cachedInCheckValue = false;
+        hasCachedInCheckValue = false;
     }
 
     public void unmakeNullMove() {
         isWhiteToMove = !isWhiteToMove;
+        updateTurn();
         plyCount--;
         gameStateHistory.pop();
         currentGameState = gameStateHistory.peek();
+        updateState();
         updateSliderBitboards();
-        hasCachedInCheckValue = true;
-        cachedInCheckValue = false;
+        hasCachedInCheckValue = false;
     }
 
     public boolean isInCheck() {
@@ -358,6 +363,8 @@ public class bitBoard {
             return true;
         }
 
+        if ((BitBoardUtility.KING_MOVES[thisKingSquare] & pieceBitboards[bitPiece.makePiece(bitPiece.KING, opponentColour)]) != 0) return true;
+
         return false;
     }
 
@@ -381,20 +388,20 @@ public class bitBoard {
             square[squareIndex] = piece;
 
             if(piece != bitPiece.NONE) {
-                BitBoardUtility.setSquare(pieceBitboards[pieceType], squareIndex);
-                BitBoardUtility.setSquare(colourBitboards[colourIndex], squareIndex);
+                pieceBitboards[piece] = BitBoardUtility.setSquare(pieceBitboards[piece], squareIndex);
+                colourBitboards[colourIndex] = BitBoardUtility.setSquare(colourBitboards[colourIndex], squareIndex);
 
                 if(pieceType == bitPiece.KING) {
                     kingSquare[colourIndex] = squareIndex;
-                } else {
-                    allPieceLists[piece].addPieceAtSquare(squareIndex);
                 }
+                allPieceLists[piece].addPieceAtSquare(squareIndex);
                 totalPieceCountWithoutPawnsAndKings += (pieceType == bitPiece.PAWN || pieceType == bitPiece.KING) ? 0 : 1;
             }
         }
 
         //side to move
         isWhiteToMove = posInfo.whiteToMove;
+        updateTurn();
 
         //set extra bitboards
         allPiecesBitboard = colourBitboards[WhiteIndex] | colourBitboards[BlackIndex];
@@ -411,6 +418,8 @@ public class bitBoard {
         currentGameState = new bitGameState(bitPiece.NONE, posInfo.epFile, castlingRights, posInfo.fiftyMovePlyCount, 0);
         long zobristKey = Zobrist.calculateZobristKey(this);
         currentGameState = new bitGameState(bitPiece.NONE, posInfo.epFile, castlingRights, posInfo.fiftyMovePlyCount, zobristKey);
+        gameStartFEN = posInfo.fen;
+        updateState();
 
         repetitionPositionHistory.push(zobristKey);
 
@@ -429,11 +438,15 @@ public class bitBoard {
     }
 
     public static bitBoard createBoard(bitBoard source) {
-        bitBoard board = new bitBoard();
-        board.loadPosition(source.startPositionInfo);
-        for(int i = 0; i < source.allGameMoves.size(); i++) {
-            board.makeMove(source.allGameMoves.get(i), false);
-        }
+        bitBoard board = createBoard(FenUtility.currentFen(source, true));
+        board.startPositionInfo = new FenUtility.PositionInfo(source.gameStartFEN);
+        board.gameStartFEN = source.gameStartFEN;
+        board.allGameMoves = new ArrayList<>(source.allGameMoves);
+        board.gameStateHistory.clear();
+        board.gameStateHistory.addAll(source.gameStateHistory);
+        board.currentGameState = source.currentGameState;
+        board.repetitionPositionHistory.clear();
+        board.repetitionPositionHistory.addAll(source.repetitionPositionHistory);
         return board;
     }
         
@@ -447,8 +460,8 @@ public class bitBoard {
 
     private void movePiece(int piece, int startSquare, int targetSquare) {
         // Move a piece from one square to another (update bitboards)
-        BitBoardUtility.toggleSquares(pieceBitboards[piece], startSquare, targetSquare);
-        BitBoardUtility.toggleSquares(colourBitboards[moveColourIndex], targetSquare, startSquare);
+        pieceBitboards[piece] = BitBoardUtility.toggleSquares(pieceBitboards[piece], startSquare, targetSquare);
+        colourBitboards[moveColourIndex] = BitBoardUtility.toggleSquares(colourBitboards[moveColourIndex], targetSquare, startSquare);
 
         allPieceLists[piece].movePiece(startSquare, targetSquare);
         square[startSquare ] = bitPiece.NONE;
@@ -471,7 +484,21 @@ public class bitBoard {
         enemyDiagonalSliders = pieceBitboards[enemyBishop] | pieceBitboards[enemyQueen];
     }
 
+    private void updateTurn() {
+        moveColour = isWhiteToMove ? bitPiece.WHITE : bitPiece.BLACK;
+        opponentColour = isWhiteToMove ? bitPiece.BLACK : bitPiece.WHITE;
+        moveColourIndex = isWhiteToMove ? WhiteIndex : BlackIndex;
+        opponentColourIndex = isWhiteToMove ? BlackIndex : WhiteIndex;
+    }
+
+    private void updateState() {
+        fiftyMoveCounter = currentGameState.fiftyMoveCounter;
+        zobristKey = currentGameState.zobristKey;
+        currentFEN = FenUtility.currentFen(this, true);
+    }
+
     void Initialize() {
+        hasCachedInCheckValue = false;
         allGameMoves = new ArrayList<bitMove>();
         kingSquare = new int[2];
         Arrays.fill(square, 0);

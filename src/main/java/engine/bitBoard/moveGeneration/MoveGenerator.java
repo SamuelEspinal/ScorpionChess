@@ -1,259 +1,118 @@
-/* package engine.bitBoard.moveGeneration;
-
-import java.util.Arrays;
+package engine.bitBoard.moveGeneration;
 
 import engine.bitBoard.bitBoard;
 import engine.bitBoard.bitMove;
 import engine.bitBoard.bitPiece;
-import engine.bitBoard.helpers.BoardHelper;
 import engine.bitBoard.moveGeneration.bitBoardsUtil.BitBoardUtility;
-import engine.bitBoard.moveGeneration.bitBoardsUtil.Bits;
 import engine.bitBoard.moveGeneration.magics.Magic;
-import engine.board.Move;
-import engine.pieces.Piece;
+import java.util.ArrayList;
+import java.util.List;
 
-public class MoveGenerator {
-
+/** Experimental legal generator: simple pseudo moves followed by exact king-safety filtering. */
+public final class MoveGenerator {
     public static final int MaxMoves = 218;
-
     public enum PromotionMode { All, QueenOnly, QueenAndKnight }
-
     public PromotionMode promotionsToGenerate = PromotionMode.All;
 
-    // ---- Instance variables ----
-    boolean isWhiteToMove;
-    int friendlyColour;
-    int opponentColour;
-    int friendlyKingSquare;
-    int friendlyIndex;
-    int enemyIndex;
-
-    boolean inCheck;
-    boolean inDoubleCheck;
-
-    // If in check, this bitboard contains squares in line from checking piece up to king
-    // If not in check, all bits are set to 1
-    long checkRayBitmask;
-
-    long pinRays;
-    long notPinRays;
-    long opponentAttackMapNoPawns;
-    public long opponentAttackMap;
-    public long opponentPawnAttackMap;
-    long opponentSlidingAttackMap;
-
-    boolean generateQuietMoves;
-    bitBoard board;
-    int currMoveIndex;
-
-    long enemyPieces;
-    long friendlyPieces;
-    long allPieces;
-    long emptySquares;
-    long emptyOrEnemySquares;
-    long moveTypeMask;
-
     public bitMove[] GenerateMoves(bitBoard board, boolean capturesOnly) {
-        bitMove[] moves = new bitMove[MaxMoves];
-        GenerateMoves(board, moves, capturesOnly);
-        return moves;
+        List<bitMove> moves = legalMoves(board, capturesOnly);
+        return moves.toArray(bitMove[]::new);
     }
-
-    // Generates list of legal moves in current position.
-    // Quiet moves (non captures) can optionally be excluded. This is used in quiescence search.
-    public int GenerateMoves(bitBoard board, bitMove[] moves, boolean capturesOnly) {
-        this.board = board;
-        generateQuietMoves = !capturesOnly;
-
-        Init();
-
-        GenerateKingMoves(moves);
-
-        // Only king moves are valid in a double check position, so can return early.
-        if (!inDoubleCheck) {
-            GenerateSlidingMoves(moves);
-            GenerateKnightMoves(moves);
-            GeneratePawnMoves(moves);
-        }
-
-        moves = Arrays.copyOfRange(moves, 0, currMoveIndex);
-
-        return moves.length;
+    public int GenerateMoves(bitBoard board, bitMove[] output, boolean capturesOnly) {
+        List<bitMove> moves = legalMoves(board, capturesOnly);
+        if (output.length < moves.size()) throw new IllegalArgumentException("Move buffer too small");
+        for (int i = 0; i < moves.size(); i++) output[i] = moves.get(i);
+        return moves.size();
     }
-
-    // Note, this will only return correct value after GenerateMoves() has been called in the current position
-    public boolean InCheck() {
-        return inCheck;
-    }
-
-    void Init() {
-        // Reset state
-        currMoveIndex = 0;
-        inCheck = false;
-        inDoubleCheck = false;
-        checkRayBitmask = 0;
-        pinRays = 0;
-
-        // Store some info for convenience
-        isWhiteToMove = board.moveColour == bitPiece.WHITE;
-        friendlyColour = board.moveColour;
-        opponentColour = board.opponentColour;
-        friendlyKingSquare = board.kingSquare[board.moveColourIndex];
-        friendlyIndex = board.moveColourIndex;
-        enemyIndex = 1 - friendlyIndex;
-
-        // Store some bitboards for convenience
-        enemyPieces = board.colourBitboards[enemyIndex];
-        friendlyPieces = board.colourBitboards[friendlyIndex];
-        allPieces = board.allPiecesBitboard;
-        emptySquares = ~allPieces;
-        emptyOrEnemySquares = emptySquares | enemyPieces;
-        moveTypeMask = generateQuietMoves ? ~0L : enemyPieces;
-
-        CalculateAttackData();
-    }
-
-    void GenerateKingMoves(bitMove[] moves) {
-        long legalMask = ~(opponentAttackMap | friendlyPieces);
-        long kingMoves = BitBoardUtility.KING_MOVES[friendlyKingSquare] & legalMask & moveTypeMask;
-        while (kingMoves != 0) {
-            int targetSquare = BitBoardUtility.popLSB(kingMoves);
-            moves[currMoveIndex++] = new bitMove(friendlyKingSquare, targetSquare);
-        }
-
-        // Castling
-        if (!inCheck && generateQuietMoves) {
-            long castleBlockers = opponentAttackMap | board.allPiecesBitboard;
-            if (board.currentGameState.hasKingsideCastleRight(board.isWhiteToMove)) {
-                long castleMask = board.isWhiteToMove ? Bits.WhiteKingsideMask : Bits.BlackKingsideMask;
-                if ((castleMask & castleBlockers) == 0) {
-                    int targetSquare = board.isWhiteToMove ? BoardHelper.G1 : BoardHelper.G8;
-                    moves[currMoveIndex++] = new bitMove(friendlyKingSquare, targetSquare, bitMove.CastleFlag);
-                }
+    public List<bitMove> legalMoves(bitBoard board, boolean capturesOnly) {
+        List<bitMove> candidates = new ArrayList<>(), legal = new ArrayList<>();
+        boolean white = board.isWhiteToMove;
+        int colour = white ? bitPiece.WHITE : bitPiece.BLACK;
+        long friendly = board.colourBitboards[white ? 0 : 1];
+        long enemyKing = board.pieceBitboards[bitPiece.makePiece(bitPiece.KING, !white)];
+        boolean evasions = board.isInCheck();
+        for (int from = 0; from < 64; from++) {
+            int piece = board.square[from];
+            if (!bitPiece.isColor(piece, colour)) continue;
+            int type = bitPiece.pieceType(piece);
+            if (type == bitPiece.PAWN) {
+                pawns(board, candidates, from, white, capturesOnly && !evasions);
+                continue;
             }
-            if (board.currentGameState.hasQueensideCastleRight(board.isWhiteToMove)) {
-                long castleMask = board.isWhiteToMove ? Bits.WhiteQueensideMask2 : Bits.BlackQueensideMask2;
-                long castleBlockMask = board.isWhiteToMove ? Bits.WhiteQueensideMask : Bits.BlackQueensideMask;
-                if ((castleMask & castleBlockers) == 0 && (castleBlockMask & board.allPiecesBitboard) == 0) {
-                    int targetSquare = board.isWhiteToMove ? BoardHelper.C1 : BoardHelper.C8;
-                    moves[currMoveIndex++] = new bitMove(friendlyKingSquare, targetSquare, bitMove.CastleFlag);
-                }
+            long targets = switch (type) {
+                case bitPiece.KNIGHT -> BitBoardUtility.KNIGHT_ATTACKS[from];
+                case bitPiece.BISHOP -> Magic.getBishopAttacks(from, board.allPiecesBitboard);
+                case bitPiece.ROOK -> Magic.getRookAttacks(from, board.allPiecesBitboard);
+                case bitPiece.QUEEN -> Magic.getBishopAttacks(from, board.allPiecesBitboard) | Magic.getRookAttacks(from, board.allPiecesBitboard);
+                case bitPiece.KING -> BitBoardUtility.KING_MOVES[from];
+                default -> 0;
+            };
+            targets &= ~friendly & ~enemyKing;
+            if (capturesOnly && !evasions) targets &= board.colourBitboards[white ? 1 : 0];
+            while (targets != 0) {
+                int to = Long.numberOfTrailingZeros(targets);
+                targets &= targets - 1;
+                candidates.add(new bitMove(from, to));
             }
+            if (type == bitPiece.KING && !capturesOnly && !evasions) castles(board, candidates, from, white);
+        }
+        int kingIndex = white ? 0 : 1;
+        for (bitMove move : candidates) {
+            board.makeMove(move, true);
+            try {
+                if (!isSquareAttacked(board, board.kingSquare[kingIndex], !white)) legal.add(move);
+            } finally { board.unmakeMove(move, true); }
+        }
+        return List.copyOf(legal);
+    }
+
+    private void pawns(bitBoard b, List<bitMove> moves, int from, boolean white, boolean capturesOnly) {
+        int step = white ? 8 : -8, rank = from / 8, next = from + step;
+        if (next < 0 || next >= 64) return;
+        if (b.square[next] == 0) {
+            if (!capturesOnly || next / 8 == (white ? 7 : 0)) pawnMove(moves, from, next, white);
+            int twice = from + 2 * step;
+            if (!capturesOnly && rank == (white ? 1 : 6) && b.square[twice] == 0) moves.add(new bitMove(from, twice, bitMove.PawnTwoUpFlag));
+        }
+        for (int df : new int[]{-1, 1}) {
+            int file = from % 8 + df, to = next + df;
+            if (file < 0 || file > 7) continue;
+            int target = b.square[to];
+            if (target != 0 && bitPiece.isWhite(target) != white && bitPiece.pieceType(target) != bitPiece.KING) pawnMove(moves, from, to, white);
+            else if (target == 0 && rank == (white ? 4 : 3) && b.currentGameState.enPassantFile == file + 1
+                    && b.square[to - step] == bitPiece.makePiece(bitPiece.PAWN, !white)) moves.add(new bitMove(from, to, bitMove.EnPassantCaptureFlag));
         }
     }
-
-    void GenerateSlidingMoves(bitMove[] moves) {
-        // Limit movement to empty or enemy squares, and must block check if king is in check.
-        long moveMask = emptyOrEnemySquares & checkRayBitmask & moveTypeMask;
-
-        long orthogonalSliders = board.friendlyOrthogonalSliders;
-        long diagonalSliders = board.friendlyDiagonalSliders;
-
-        // Pinned pieces cannot move if king is in
-         if (inCheck) {
-            orthogonalSliders &= ~pinRays;
-            diagonalSliders &= ~pinRays;
-        }
-
-        // Ortho
-        while (orthogonalSliders != 0) {
-            int startSquare = BitBoardUtility.popLSB(orthogonalSliders);
-            long moveSquares = Magic.getRookAttacks(startSquare, allPieces) & moveMask;
-
-            // If piece is pinned, it can only move along the pin ray
-            if (IsPinned(startSquare)) {
-                moveSquares &= alignMask[startSquare][friendlyKingSquare];
-            }
-
-            while (moveSquares != 0) {
-                int targetSquare = BitBoardUtility.popLSB(moveSquares);
-                moves[currMoveIndex++] = new bitMove(startSquare, targetSquare);
-            }
-        }
-
-        // Diag
-        while (diagonalSliders != 0) {
-            int startSquare = BitBoardUtility.popLSB(diagonalSliders);
-            long moveSquares = Magic.getBishopAttacks(startSquare, allPieces) & moveMask;
-
-            // If piece is pinned, it can only move along the pin ray
-            if (IsPinned(startSquare)) {
-                moveSquares &= alignMask[startSquare][friendlyKingSquare];
-            }
-
-            while (moveSquares != 0) {
-                int targetSquare = BitBoardUtility.popLSB(moveSquares);
-                moves[currMoveIndex++] = new bitMove(startSquare, targetSquare);
-            }
+    private void pawnMove(List<bitMove> moves, int from, int to, boolean white) {
+        if (to / 8 != (white ? 7 : 0)) { moves.add(new bitMove(from, to)); return; }
+        moves.add(new bitMove(from, to, bitMove.PromoteToQueenFlag));
+        if (promotionsToGenerate != PromotionMode.QueenOnly) moves.add(new bitMove(from, to, bitMove.PromoteToKnightFlag));
+        if (promotionsToGenerate == PromotionMode.All) {
+            moves.add(new bitMove(from, to, bitMove.PromoteToRookFlag));
+            moves.add(new bitMove(from, to, bitMove.PromoteToBishopFlag));
         }
     }
-
-    void GenerateKnightMoves(bitMove[] moves) {
-        int friendlyKnightPiece = bitPiece.makePiece(bitPiece.KNIGHT, board.moveColour);
-        // bitboard of all non-pinned knights
-        long knights = board.pieceBitboards[friendlyKnightPiece] & notPinRays;
-        long moveMask = emptyOrEnemySquares & checkRayBitmask & moveTypeMask;
-
-        while (knights != 0) {
-            int knightSquare = BitBoardUtility.popLSB(knights);
-            long moveSquares = BitBoardUtility.KNIGHT_ATTACKS[knightSquare] & moveMask;
-
-            while (moveSquares != 0) {
-                int targetSquare = BitBoardUtility.popLSB(moveSquares);
-                moves[currMoveIndex++] = new bitMove(knightSquare, targetSquare);
-            }
-        }
+    private static void castles(bitBoard b, List<bitMove> moves, int from, boolean white) {
+        int home = white ? 4 : 60, rook = bitPiece.makePiece(bitPiece.ROOK, white);
+        if (from != home || isSquareAttacked(b, from, !white)) return;
+        long withoutKing = b.allPiecesBitboard & ~(1L << from);
+        if (b.currentGameState.hasKingsideCastleRight(white) && b.square[home + 3] == rook
+                && b.square[home + 1] == 0 && b.square[home + 2] == 0
+                && !attacked(b, home + 1, !white, withoutKing)) moves.add(new bitMove(from, home + 2, bitMove.CastleFlag));
+        if (b.currentGameState.hasQueensideCastleRight(white) && b.square[home - 4] == rook
+                && b.square[home - 1] == 0 && b.square[home - 2] == 0 && b.square[home - 3] == 0
+                && !attacked(b, home - 1, !white, withoutKing)) moves.add(new bitMove(from, home - 2, bitMove.CastleFlag));
     }
-
-    void GeneratePawnMoves(bitMove[] moves) {
-        int pushDir = board.isWhiteToMove ? 1 : -1;
-        int pushOffset = pushDir * 8;
-
-        int friendlyPawnPiece = bitPiece.makePiece(bitPiece.PAWN, board.moveColour);
-        long pawns = board.pieceBitboards[friendlyPawnPiece];
-
-        long promotionRankMask = board.isWhiteToMove ? BitBoardUtility.RANK_8 : BitBoardUtility.RANK_1;
-
-        long singlePush = (BitBoardUtility.shift(pawns, pushOffset)) & emptySquares;
-
-        long pushPromotions = singlePush & promotionRankMask & checkRayBitmask;
-
-        long captureEdgeFileMask = board.isWhiteToMove ? BitBoardUtility.NOT_A_FILE : BitBoardUtility.NOT_H_FILE;
-        long captureEdgeFileMask2 = board.isWhiteToMove ? BitBoardUtility.NOT_H_FILE : BitBoardUtility.NOT_A_FILE;
-        long captureA = BitBoardUtility.shift(pawns & captureEdgeFileMask, pushDir * 7) & enemyPieces;
-        long captureB = BitBoardUtility.shift(pawns & captureEdgeFileMask2, pushDir * 9) & enemyPieces;
-
-        long singlePushNoPromotions = singlePush & ~promotionRankMask & checkRayBitmask;
-
-        long capturePromotionsA = captureA & promotionRankMask & checkRayBitmask;
-        long capturePromotionsB = captureB & promotionRankMask & checkRayBitmask;
-
-        captureA &= checkRayBitmask & ~promotionRankMask;
-        captureB &= checkRayBitmask & ~promotionRankMask;
-
-        // Single / double push
-        if (generateQuietMoves) {
-            // Generate single pawn pushes
-            while (singlePushNoPromotions != 0) {
-                int targetSquare = BitBoardUtility.popLSB(singlePushNoPromotions);
-                int startSquare = targetSquare - pushOffset;
-                moves[currMoveIndex++] = new bitMove(startSquare, targetSquare);
-            }
-        }
-
-        // En passant and other pawn moves would be handled here
+    public static boolean isSquareAttacked(bitBoard board, int square, boolean byWhite) {
+        return attacked(board, square, byWhite, board.allPiecesBitboard);
     }
-
-    void CalculateAttackData() {
-        // Calculate data about opponent's attacks (without king)
-        opponentPawnAttackMap = AttackMaps.PawnAttacks(board.opponentColour, board.pieceBitboards[bitPiece.makePiece(bitPiece.PAWN, opponentColour)]);
-        opponentAttackMapNoPawns = AttackMaps.AllAttacks(board, opponentColour, true);
-        opponentSlidingAttackMap = AttackMaps.SlidingAttacks(board, opponentColour);
-        opponentAttackMap = opponentPawnAttackMap | opponentAttackMapNoPawns;
-    }
-
-    boolean IsPinned(int square) {
-        return (pinRays & BitBoardUtility.squareToBitboard(square)) != 0;
+    private static boolean attacked(bitBoard b, int square, boolean white, long occupancy) {
+        int colour = white ? bitPiece.WHITE : bitPiece.BLACK;
+        long pawns = b.pieceBitboards[bitPiece.PAWN | colour];
+        if ((BitBoardUtility.pawnAttacks(pawns, white) & (1L << square)) != 0) return true;
+        if ((BitBoardUtility.KNIGHT_ATTACKS[square] & b.pieceBitboards[bitPiece.KNIGHT | colour]) != 0) return true;
+        if ((BitBoardUtility.KING_MOVES[square] & b.pieceBitboards[bitPiece.KING | colour]) != 0) return true;
+        if ((Magic.getRookAttacks(square, occupancy) & (b.pieceBitboards[bitPiece.ROOK | colour] | b.pieceBitboards[bitPiece.QUEEN | colour])) != 0) return true;
+        return (Magic.getBishopAttacks(square, occupancy) & (b.pieceBitboards[bitPiece.BISHOP | colour] | b.pieceBitboards[bitPiece.QUEEN | colour])) != 0;
     }
 }
- */

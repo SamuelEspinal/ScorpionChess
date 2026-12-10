@@ -82,7 +82,7 @@ public class FenUtility {
         int epRankIndex = (board.isWhiteToMove) ? 5 : 2;
 
         boolean isEnPassant = epFileIndex != -1;
-        boolean includeEP = alwaysIncludeEPSquare || enPassantCanBeCaptured(epFileIndex, epRankIndex, board);
+        boolean includeEP = isEnPassant && (alwaysIncludeEPSquare || enPassantCanBeCaptured(epFileIndex, epRankIndex, board));
         if (isEnPassant && includeEP) {
             fen += BoardHelper.squareNameFromCoordinate(epFileIndex, epRankIndex);
         } else {
@@ -111,17 +111,15 @@ public class FenUtility {
 
     private static boolean canCapture(Coord from, int friendlyPawn, int epCaptureSquare, bitBoard bitBoard) {
 
-        boolean isPawnOnSquare = bitBoard.square[from.getSquareIndex()] == friendlyPawn;
-        if (from.isValidSquare() && isPawnOnSquare) {
+        if (from.isValidSquare() && bitBoard.square[from.getSquareIndex()] == friendlyPawn) {
 
             bitMove move = new bitMove(from.getSquareIndex(), epCaptureSquare, bitMove.EnPassantCaptureFlag);
-            bitBoard.makeMove(move, false);
-            bitBoard.makeNullMove();
-            boolean wasLegalMove = !bitBoard.calculateInCheckState();
-
-            bitBoard.unmakeNullMove();
-            bitBoard.unmakeMove(move, false);
-            return wasLegalMove;
+            boolean white = bitBoard.isWhiteToMove;
+            bitBoard.makeMove(move, true);
+            try {
+                return !engine.bitBoard.moveGeneration.MoveGenerator.isSquareAttacked(bitBoard,
+                        bitBoard.kingSquare[white ? 0 : 1], !white);
+            } finally { bitBoard.unmakeMove(move, true); }
         }
         return false;
     }
@@ -187,6 +185,7 @@ public class FenUtility {
         public int moveCount;
 
         public PositionInfo(String fen) {
+            pgn.FenUtilities.createGameFromFEN(fen); // Validate all six fields before any mutable board is changed.
             this.fen = fen;
             int[] squarePieces = new int[64];
 
