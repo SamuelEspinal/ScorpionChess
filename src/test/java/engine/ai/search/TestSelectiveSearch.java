@@ -93,6 +93,10 @@ class TestSelectiveSearch {
     @Test void optionsPreserveTacticalCorpusObjectivesAndLegalPrincipalVariations() throws Exception {
         List<String> report = new ArrayList<>();
         for (var fixture : PositionBenchmark.fixtures()) {
+            for (boolean lmr : List.of(false, true)) {
+                var sample = PositionBenchmark.run(fixture, engine(false, lmr));
+                assertTrue(sample.passed(), fixture.id() + " LMR=" + lmr + " " + sample);
+            }
             Board board = FenUtilities.createGameFromFEN(fixture.fen());
             var limits = new SearchLimits(Math.max(3, fixture.depth()), 2000000, 1);
             var reference = engine(false, false).search(board, limits);

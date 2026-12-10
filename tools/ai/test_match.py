@@ -1,15 +1,35 @@
 import unittest
+import asyncio
 from unittest.mock import patch
 import chess
 import chess.engine
 import chess.pgn
 import io
-from match import play_game, played_outcome, score_result, statistics
+from match import TelemetryProtocol, play_game, played_outcome, score_result, statistics
 
 
 class MatchTests(unittest.TestCase):
     specs = [{'name': 'Candidate'}, {'name': 'Reference'}]
     settings = dict(initial_seconds=30, increment_seconds=.1, max_plies=2)
+
+    def test_all_iteration_strings_are_kept_instead_of_only_the_last(self):
+        async def create():
+            return TelemetryProtocol()
+        protocol = asyncio.run(create())
+        with patch.object(chess.engine.UciProtocol, 'line_received'):
+            for line in ['info depth 2 nodes 50', 'info string timing abandoned_ns=12',
+                         'info string iteration depth=2 completed=true', 'info string search stop=TIME_LIMIT']:
+                protocol.line_received(line)
+        self.assertEqual(['root_info depth 2 nodes 50', 'timing abandoned_ns=12', 'iteration depth=2 completed=true',
+                          'search stop=TIME_LIMIT'], protocol.search_strings)
+        class Legal:
+            def play(self, board, limit, **kwargs):
+                protocol.line_received('info string iteration depth=1 completed=false')
+                return chess.engine.PlayResult(next(iter(board.legal_moves)), None)
+        engine = Legal()
+        engine.protocol = protocol
+        _, row = play_game([engine, engine], self.specs, dict(name='start'), True, self.settings, 0, 1)
+        self.assertEqual([['iteration depth=1 completed=false']] * 2, [move['strings'] for move in row['moves']])
 
     def test_optional_intended_move_repetition_does_not_end_a_game_early(self):
         moves = ['g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1']
@@ -60,6 +80,9 @@ class MatchTests(unittest.TestCase):
             game, row = play_game([Legal(), Legal()], self.specs, opening, True, self.settings, 0, 1)
         self.assertEqual('0-1', row['result'])
         self.assertEqual('time forfeit', game.headers['Termination'])
+        self.assertEqual('Candidate', row['failed_attempt']['engine'])
+        self.assertEqual(-1, row['failed_attempt']['clock_seconds'])
+        self.assertEqual([], row['moves'])
         game, row = play_game([Legal(), Legal()], self.specs, opening, True, self.settings, 0, 2)
         self.assertEqual('*', row['result'])
         self.assertIsNone(row['score'])

@@ -66,10 +66,14 @@ public final class PositionBenchmark {
     }
 
     static Sample run(Fixture fixture) {
+        return run(fixture, new IterativeSearch(() -> 0L));
+    }
+
+    static Sample run(Fixture fixture, IterativeSearch engine) {
         Board root = FenUtilities.createGameFromFEN(fixture.fen());
         long started = System.nanoTime();
         // Freeze the deadline clock so CPU speed cannot change the completed horizon or selected move.
-        SearchResult result = new IterativeSearch(() -> 0L).search(root, new SearchLimits(fixture.depth(), fixture.nodes(), 1));
+        SearchResult result = engine.search(root, new SearchLimits(fixture.depth(), fixture.nodes(), 1));
         long elapsed = System.nanoTime() - started;
         boolean terminal = GameResult.forBoard(root).isTerminal();
         boolean complete = terminal ? result.stopReason() == SearchResult.StopReason.TERMINAL

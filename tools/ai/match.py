@@ -17,6 +17,20 @@ from telemetry import record_move
 REPO = Path(__file__).resolve().parents[2]
 
 
+class TelemetryProtocol(chess.engine.UciProtocol):
+    """Keep every info string; python-chess's merged info retains only the last one."""
+    def __init__(self):
+        super().__init__()
+        self.search_strings = []
+
+    def line_received(self, line):
+        if line.startswith('info string '):
+            self.search_strings.append(line[len('info string '):])
+        elif line.startswith('info depth '):
+            self.search_strings.append('root_info ' + line[len('info '):])
+        super().line_received(line)
+
+
 def command(spec):
     return [os.path.expandvars(part.replace('{repo}', str(REPO))) for part in spec['command']]
 
@@ -105,6 +119,9 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
             limit.nodes = settings['nodes']
         started = time.monotonic()
         error = None
+        protocol = getattr(engines[engine_index], 'protocol', None)
+        if isinstance(protocol, TelemetryProtocol):
+            protocol.search_strings.clear()
         try:
             answer = engines[engine_index].play(board, limit, game=game_id, info=chess.engine.INFO_ALL)
             if answer.move not in board.legal_moves:
@@ -117,6 +134,9 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
             reason = 'time forfeit' if clocks[side] < 0 else error
             # FIDE timeout cannot win if the opponent has insufficient mating material.
             result = '1/2-1/2' if board.has_insufficient_material(not board.turn) else ('0-1' if board.turn else '1-0')
+            failure = dict(ply=board.ply(), engine=specs[engine_index]['name'], fen=board.fen(),
+                           elapsed_seconds=elapsed, clock_seconds=clocks[side], error=error,
+                           strings=list(protocol.search_strings) if isinstance(protocol, TelemetryProtocol) else [])
             break
         clocks[side] += settings['increment_seconds']
         info = answer.info
@@ -125,7 +145,8 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
                           elapsed_seconds=elapsed, clock_seconds=clocks[side], depth=info.get('depth'),
                           nodes=info.get('nodes'), white_cp=score.white().score() if score else None,
                           white_mate=score.white().mate() if score else None,
-                          pv=[move.uci() for move in info.get('pv', [])], string=info.get('string')))
+                          pv=[move.uci() for move in info.get('pv', [])], string=info.get('string'),
+                          strings=list(protocol.search_strings) if isinstance(protocol, TelemetryProtocol) else []))
         node = record_move(node, answer.move, info, elapsed, clocks[side])
         board.push(answer.move)
     else:
@@ -134,6 +155,8 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
     game.headers.update(Result=result, Termination=reason)
     row = dict(game=number, pair=pair, opening=opening['name'], candidate_white=candidate_white,
                result=result, termination=reason, score=score_result(result, candidate_white), plies=len(moves), moves=moves)
+    if reason == 'time forfeit' or reason.startswith('engine failure:') or reason == 'illegal or missing move':
+        row['failed_attempt'] = failure
     return game, row
 
 
@@ -158,7 +181,7 @@ def run(config, output):
                 with ExitStack() as stack:
                     engines = []
                     for spec in specs:
-                        engine = stack.enter_context(chess.engine.SimpleEngine.popen_uci(command(spec), timeout=settings.get('engine_timeout_seconds', 15)))
+                        engine = stack.enter_context(chess.engine.SimpleEngine.popen(TelemetryProtocol, command(spec), timeout=settings.get('engine_timeout_seconds', 15)))
                         engine.configure(spec.get('options', {}))
                         engines.append(engine)
                     game, row = play_game(engines, specs, opening, candidate_white, settings, pair, len(rows) + 1)
