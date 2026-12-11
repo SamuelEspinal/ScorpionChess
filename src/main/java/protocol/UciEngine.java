@@ -8,6 +8,7 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import pgn.FenUtilities;
 
 /** Headless UCI adapter. Reader and worker are separate; only the active job may publish output. */
@@ -18,12 +19,14 @@ public final class UciEngine implements AutoCloseable {
     private final ExecutorService ownedWorker;
     private final Searcher search;
     private final ComputerPlayer.BookSource books;
+    private final LongSupplier clock;
     private final Random random = engine.config.OpeningBookConfig.RANDOM_SEED == 0 ? new Random()
             : new Random(engine.config.OpeningBookConfig.RANDOM_SEED);
     private boolean ownBook, bookVariety = engine.config.OpeningBookConfig.WEIGHTED_VARIETY;
     private boolean nullMove = engine.config.SearchPolicyConfig.NULL_MOVE_ENABLED, lateReductions = engine.config.SearchPolicyConfig.LMR_ENABLED;
     private boolean threatQuiescence = engine.config.SearchPolicyConfig.THREAT_QUIESCENCE_ENABLED;
     private boolean guardedClock;
+    private boolean adaptiveClock = engine.config.SearchPolicyConfig.ADAPTIVE_CLOCK_ENABLED;
     private boolean bitboards = engine.config.SearchPolicyConfig.BITBOARDS_ENABLED;
     private boolean quietChecks = engine.config.SearchPolicyConfig.QUIET_CHECKS_ENABLED;
     private Board board = Board.createStandardBoard();
@@ -35,17 +38,21 @@ public final class UciEngine implements AutoCloseable {
             Thread thread = new Thread(task, "ScorpionChess-UCI-search");
             thread.setDaemon(true);
             return thread;
-        }), (board, limits, control) -> new IterativeSearch(control.options()).search(board, limits, control), true, OpeningBook::bundled);
+        }), (board, limits, control) -> new IterativeSearch(control.options()).search(board, limits, control), true, OpeningBook::bundled, System::nanoTime);
     }
-    UciEngine(Consumer<String> output, Executor executor, Searcher search) { this(output, executor, search, false, null); }
+    UciEngine(Consumer<String> output, Executor executor, Searcher search) { this(output, executor, search, false, null, System::nanoTime); }
     UciEngine(Consumer<String> output, Executor executor, Searcher search, ComputerPlayer.BookSource books) {
-        this(output, executor, search, false, books);
+        this(output, executor, search, false, books, System::nanoTime);
     }
-    private UciEngine(Consumer<String> output, Executor executor, Searcher search, boolean owned, ComputerPlayer.BookSource books) {
+    UciEngine(Consumer<String> output, Executor executor, Searcher search, ComputerPlayer.BookSource books, LongSupplier clock) {
+        this(output, executor, search, false, books, clock);
+    }
+    private UciEngine(Consumer<String> output, Executor executor, Searcher search, boolean owned, ComputerPlayer.BookSource books, LongSupplier clock) {
         this.output = output;
         this.executor = executor;
         this.search = search;
         this.books = books;
+        this.clock = Objects.requireNonNull(clock);
         ownBook = books != null && engine.config.OpeningBookConfig.ENABLED;
         ownedWorker = owned ? (ExecutorService) executor : null;
     }
@@ -73,13 +80,14 @@ public final class UciEngine implements AutoCloseable {
                     emit("option name UseThreatQuiescence type check default " + engine.config.SearchPolicyConfig.THREAT_QUIESCENCE_ENABLED);
                     emit("option name UseQuietChecks type check default " + engine.config.SearchPolicyConfig.QUIET_CHECKS_ENABLED);
                     emit("option name UseGuardedClock type check default false");
+                    emit("option name UseAdaptiveClock type check default " + engine.config.SearchPolicyConfig.ADAPTIVE_CLOCK_ENABLED);
                     emit("uciok");
                 }
                 case "setoption" -> option(words);
                 case "isready" -> emit("readyok");
                 case "position" -> { Board replacement = position(words); revoke(); board = replacement; }
                 case "ucinewgame" -> { revoke(); board = Board.createStandardBoard(); }
-                case "go" -> start(request(words));
+                case "go" -> { long received = clock.getAsLong(); start(request(words), received); }
                 case "stop" -> { if (active != null) active.control.requestStop(); }
                 case "quit" -> close();
                 default -> { /* Unknown commands/options are ignored. No unsupported options are advertised. */ }
@@ -91,7 +99,7 @@ public final class UciEngine implements AutoCloseable {
     private void option(String[] words) {
         if (words.length != 5 || !words[1].equals("name") || !words[3].equals("value")) return;
         String name = words[2];
-        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr", "usequietchecks", "usethreatquiescence", "useguardedclock", "usebitboards").contains(name.toLowerCase(Locale.ROOT))) return;
+        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr", "usequietchecks", "usethreatquiescence", "useguardedclock", "usebitboards", "useadaptiveclock").contains(name.toLowerCase(Locale.ROOT))) return;
         if (!words[4].equals("true") && !words[4].equals("false")) throw new IllegalArgumentException("Expected true or false");
         revoke();
         if (name.equalsIgnoreCase("OwnBook")) ownBook = Boolean.parseBoolean(words[4]);
@@ -101,6 +109,7 @@ public final class UciEngine implements AutoCloseable {
         else if (name.equalsIgnoreCase("UseBitboards")) bitboards = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseQuietChecks")) quietChecks = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseGuardedClock")) guardedClock = Boolean.parseBoolean(words[4]);
+        else if (name.equalsIgnoreCase("UseAdaptiveClock")) adaptiveClock = Boolean.parseBoolean(words[4]);
         else threatQuiescence = Boolean.parseBoolean(words[4]);
     }
 
@@ -162,7 +171,7 @@ public final class UciEngine implements AutoCloseable {
         SearchLimits limits;
         if (!infinite && values.containsKey("movetime")) limits = new SearchLimits(depth, nodes, values.get("movetime"));
         else if (!infinite && remaining != null) limits = TimeManagement.allocate(depth, nodes, remaining,
-                values.getOrDefault(white ? "winc" : "binc", 0L), (int) Math.min(Integer.MAX_VALUE, values.getOrDefault("movestogo", 0L)), guardedClock);
+                values.getOrDefault(white ? "winc" : "binc", 0L), (int) Math.min(Integer.MAX_VALUE, values.getOrDefault("movestogo", 0L)), guardedClock, adaptiveClock);
         else limits = new SearchLimits(depth, nodes, Long.MAX_VALUE);
         boolean bounded = values.containsKey("depth") || values.containsKey("nodes") || values.containsKey("mate")
                 || values.containsKey("movetime") || remaining != null;
@@ -175,17 +184,22 @@ public final class UciEngine implements AutoCloseable {
         final Request request;
         final SearchControl control;
         final boolean useBook, variety;
-        Job(Board root, Request request) {
+        final long received;
+        long overheadNanos;
+        SearchLimits searchLimits;
+        Job(Board root, Request request, long received) {
             this.root = root;
             this.request = request;
+            searchLimits = request.limits();
+            this.received = received;
             useBook = ownBook && !request.waitForStop();
             variety = bookVariety;
             control = new SearchControl(result -> publish(this, result), request.roots(), new SearchOptions(nullMove, lateReductions, quietChecks, threatQuiescence, bitboards));
         }
     }
-    private void start(Request request) {
+    private void start(Request request, long received) {
         revoke();
-        Job job = new Job(board, request);
+        Job job = new Job(board, request, received);
         active = job;
         executor.execute(() -> work(job));
     }
@@ -196,7 +210,9 @@ public final class UciEngine implements AutoCloseable {
         }
         try {
             SearchResult result = book(job);
-            if (result == null) result = search.search(job.root, job.request.limits(), job.control);
+            job.overheadNanos = Math.max(0, clock.getAsLong() - job.received);
+            job.searchLimits = job.request.limits().afterElapsedNanos(job.overheadNanos);
+            if (result == null) result = search.search(job.root, job.searchLimits, job.control);
             if (job.request.waitForStop()) job.control.awaitStop();
             synchronized (this) {
                 if (closed || active != job) return;
@@ -217,6 +233,7 @@ public final class UciEngine implements AutoCloseable {
             synchronized (this) {
                 if (!closed && active == job) {
                     emit("info string search failed: " + error.getClass().getSimpleName());
+                    emit("info string search stop=ERROR fallback=true error=" + error.getClass().getSimpleName());
                     emit("bestmove " + CoordinateMoveCodec.encode(fallback(job)));
                     active = null;
                 }
@@ -266,9 +283,16 @@ public final class UciEngine implements AutoCloseable {
         }
         StringJoiner pv = new StringJoiner(" ");
         result.principalVariation().forEach(move -> pv.add(CoordinateMoveCodec.encode(move)));
-        emit("info depth " + result.completedDepth() + score + " nodes " + result.nodes() + " time " + result.elapsedMillis()
+        long overheadMillis = result.stopReason() == SearchResult.StopReason.BOOK ? TimeUnit.NANOSECONDS.toMillis(job.overheadNanos) : 0;
+        emit("info depth " + result.completedDepth() + score + " nodes " + result.nodes() + " time " + (result.elapsedMillis() + overheadMillis)
                 + (pv.length() == 0 ? "" : " pv " + pv));
+        emit("info string request overhead_ns=" + job.overheadNanos + " original_soft_ms=" + job.request.limits().softMillis()
+                + " original_hard_ms=" + job.request.limits().maxMillis() + " remaining_hard_ns=" + job.searchLimits.remainingHardNanos()
+                + " remaining_soft_ns=" + job.searchLimits.remainingSoftNanos());
         SearchTiming timing = result.timing();
+        var context = job.request.limits().clockContext();
+        if (context != null) emit("info string clock remaining_ms=" + context.remainingMillis() + " increment_ms=" + context.incrementMillis()
+                + " moves_to_go=" + context.movesToGo() + " adaptive=" + context.adaptive());
         emit("info string timing soft_ms=" + timing.softMillis() + " hard_ms=" + timing.hardMillis()
                 + " prep_ns=" + timing.preparationNanos() + " abandoned_ns=" + timing.abandonedNanos()
                 + " forecast_ns=" + timing.forecastNanos() + " gc_process_ms=" + timing.gcMillis());
@@ -276,7 +300,9 @@ public final class UciEngine implements AutoCloseable {
             emit("info string iteration depth=" + iteration.depth() + " ns=" + iteration.nanos()
                     + " nodes=" + iteration.nodes() + " completed=" + iteration.completed());
         }
-        emit("info string search stop=" + result.stopReason() + " pvs=" + result.pvsProbes() + "/" + result.pvsResearches()
+        boolean fallback = result.completedDepth() == 0 && result.score() == null
+                && result.stopReason() != SearchResult.StopReason.BOOK && result.stopReason() != SearchResult.StopReason.FORCED_MOVE;
+        emit("info string search stop=" + result.stopReason() + " fallback=" + fallback + " pvs=" + result.pvsProbes() + "/" + result.pvsResearches()
                 + " null=" + result.nullProbes() + "/" + result.nullCutoffs() + " lmr=" + result.lmrProbes() + "/" + result.lmrResearches());
     }
     private void emit(String line) { output.accept(line); }

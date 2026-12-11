@@ -10,12 +10,42 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TestUciEngine {
+    @Test void exceptionFallbackIsExplicitAndDoesNotInventACompletedDepthOrScore() {
+        try (Rig rig = new Rig((board, limits, control) -> { throw new IllegalStateException("fixture"); })) {
+            rig.command("go wtime 1 btime 1");
+            rig.run();
+            assertTrue(rig.lines.contains("info string search stop=ERROR fallback=true error=IllegalStateException"));
+            assertEquals(1, rig.lines.stream().filter(line -> line.startsWith("bestmove ")).count());
+            assertFalse(rig.lines.stream().anyMatch(line -> line.startsWith("info depth ")));
+        }
+    }
+    @Test void adaptiveClockCapturesTheMovingSidesClockAndLeavesMovetimeIndependent() {
+        List<SearchLimits> seen = new ArrayList<>();
+        try (Rig rig = new Rig((board, limits, control) -> {
+            seen.add(limits);
+            control.requestStop();
+            return new IterativeSearch().search(board, limits, control);
+        })) {
+            rig.command("setoption name UseAdaptiveClock value true");
+            rig.command("position startpos moves e2e4");
+            rig.command("go wtime 100000 btime 3000 winc 500 binc 3000 movestogo 12");
+            rig.run();
+            assertEquals(new SearchLimits.ClockContext(3000, 3000, 12, true), seen.get(0).clockContext());
+            assertTrue(rig.lines.stream().anyMatch(line -> line.contains("clock remaining_ms=3000 increment_ms=3000")));
+            assertTrue(rig.lines.stream().anyMatch(line -> line.contains("stop=STOP_REQUEST fallback=true")));
+            rig.command("go movetime 50");
+            rig.run();
+            assertNull(seen.get(1).clockContext());
+            assertEquals(50, seen.get(1).maxMillis());
+        }
+    }
+
     private static final class Rig implements AutoCloseable {
         final List<String> lines = new ArrayList<>();
         final ArrayDeque<Runnable> jobs = new ArrayDeque<>();
         final UciEngine engine;
         Rig() { this((board, limits, control) -> new IterativeSearch().search(board, limits, control)); }
-        Rig(UciEngine.Searcher search) { engine = new UciEngine(lines::add, jobs::add, search); }
+        Rig(UciEngine.Searcher search) { engine = new UciEngine(lines::add, jobs::add, search, null, () -> 0L); }
         void command(String command) { engine.accept(command); }
         void run() { jobs.remove().run(); }
         @Override public void close() { engine.close(); }

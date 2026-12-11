@@ -6,6 +6,52 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TestTimeManagement {
+    @Test void spentSoftTargetUsesRemainingHardTimeForBestEffortDepthThree() {
+        Board board = Board.createStandardBoard();
+        var result = new IterativeSearch(() -> 0L).search(board,
+                new SearchLimits(8, Long.MAX_VALUE, 1000, 100).afterElapsedNanos(250_000_000));
+        assertEquals(3, result.completedDepth());
+        assertEquals(SearchResult.StopReason.SOFT_TIME_LIMIT, result.stopReason());
+        var reference = new IterativeSearch(() -> 0L).search(board, new SearchLimits(3, Long.MAX_VALUE, 1000));
+        assertEquals(reference.move(), result.move());
+        assertEquals(reference.score(), result.score());
+        assertEquals(reference.principalVariation(), result.principalVariation());
+    }
+
+    @Test void recoveryNeverOverridesHardExpiryToForceDepthThree() {
+        AtomicLong clock = new AtomicLong();
+        Board board = Board.createStandardBoard();
+        var result = new IterativeSearch(() -> clock.getAndAdd(1_000_000)).search(board,
+                new SearchLimits(8, Long.MAX_VALUE, 260, 100).afterElapsedNanos(250_000_000));
+        assertEquals(SearchResult.StopReason.TIME_LIMIT, result.stopReason());
+        assertTrue(result.completedDepth() < 3);
+        assertTrue(board.currentPlayer().makeMove(result.move()).getMoveStatus().isDone());
+    }
+
+    @Test void expiredBeforeSearchCannotPublishDepthOneEvenWithAFrozenSearchClock() {
+        var result = new IterativeSearch(() -> 0L).search(Board.createStandardBoard(),
+                new SearchLimits(8, Long.MAX_VALUE, 100).afterElapsedNanos(250_000_000));
+        assertEquals(SearchResult.StopReason.TIME_LIMIT, result.stopReason());
+        assertEquals(0, result.completedDepth());
+        assertEquals(0, result.nodes());
+        assertNull(result.score());
+        assertEquals(250, result.elapsedMillis());
+        assertEquals(250_000_000, result.timing().preparationNanos());
+    }
+
+    @Test void preSearchTimeDoesNotChangeFixedWorkMovesScoresOrDepth() {
+        Board board = Board.createStandardBoard();
+        SearchLimits limits = new SearchLimits(2, 10000, Long.MAX_VALUE);
+        var ordinary = new IterativeSearch(() -> 0L).search(board, limits);
+        var charged = new IterativeSearch(() -> 0L).search(board, limits.afterElapsedNanos(1_000_000_000));
+        assertEquals(ordinary.move(), charged.move());
+        assertEquals(ordinary.score(), charged.score());
+        assertEquals(ordinary.principalVariation(), charged.principalVariation());
+        assertEquals(ordinary.nodes(), charged.nodes());
+        assertEquals(ordinary.completedDepth(), charged.completedDepth());
+        assertEquals(1000, charged.elapsedMillis());
+    }
+
     @Test void remainingTimeIncrementAndMovesToGoSetSoftAndHardBudgets() {
         var normal = TimeManagement.allocate(64, Long.MAX_VALUE, 30000, 0, 0);
         assertEquals(998, normal.softMillis());

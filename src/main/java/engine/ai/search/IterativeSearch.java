@@ -118,6 +118,7 @@ public final class IterativeSearch {
 
     private final class Run {
         final SearchLimits limits;
+        final long hardNanos, softNanos;
         final long started = clock.getAsLong();
         final List<SearchTiming.Iteration> timings = new ArrayList<>();
         final long gcStarted = gcMillis();
@@ -135,6 +136,8 @@ public final class IterativeSearch {
         final SearchControl control;
         Run(SearchLimits limits, SearchProfiler profiler, boolean reuseResult, boolean reuseTransitions, SearchControl control) {
             this.limits = limits;
+            hardNanos = limits.remainingHardNanos();
+            softNanos = limits.remainingSoftNanos();
             this.profiler = profiler;
             this.reuseResult = reuseResult;
             this.reuseTransitions = reuseTransitions;
@@ -211,7 +214,7 @@ public final class IterativeSearch {
             cancelled();
             if (control.isStopped()) throw new BudgetStop(STOP_REQUEST);
             if (nodes >= limits.maxNodes()) throw new BudgetStop(NODE_LIMIT);
-            if (clock.getAsLong() - started >= TimeUnit.MILLISECONDS.toNanos(limits.maxMillis())) {
+            if (clock.getAsLong() - started >= hardNanos) {
                 throw new BudgetStop(TIME_LIMIT);
             }
         }
@@ -234,7 +237,7 @@ public final class IterativeSearch {
                 }
             }
             GameResult result = adjudicate(board);
-            preparation = clock.getAsLong() - started;
+            preparation = elapsedNanos();
             if (result.isTerminal()) {
                 cancelled();
                 return finish(Move.MoveFactory.getNullMove(), terminal(board, result, 0), 0, List.of(), TERMINAL);
@@ -246,6 +249,7 @@ public final class IterativeSearch {
             }
             Integer score = null;
             int completed = 0;
+            int stableIterations = 0;
             List<Move> pv = List.of();
             SearchResult.StopReason reason = DEPTH_LIMIT;
             for (int depth = 1; depth <= limits.maxDepth(); depth++) {
@@ -255,13 +259,14 @@ public final class IterativeSearch {
                     // Do not publish an iteration that completed after its deadline.
                     cancelled();
                     long elapsed = clock.getAsLong() - started;
-                    if (elapsed >= TimeUnit.MILLISECONDS.toNanos(limits.maxMillis())) {
+                    if (elapsed >= hardNanos) {
                         throw new BudgetStop(TIME_LIMIT);
                     }
                     timings.add(new SearchTiming.Iteration(depth, clock.getAsLong() - iterationStarted, nodes - nodesStarted, true));
                     forecast = DepthForecast.next(timings);
                     boolean stable = score != null && Math.abs((long) score - value.score()) <= engine.config.SearchPolicyConfig.FORECAST_STABLE_SCORE_DELTA
                             && !pv.isEmpty() && pv.get(0).equals(value.line().get(0));
+                    stableIterations = stable ? stableIterations + 1 : 0;
                     best = value.line().get(0);
                     score = value.score();
                     pv = value.line();
@@ -271,13 +276,20 @@ public final class IterativeSearch {
                         reason = WINNING_MATE;
                         break;
                     }
+                    if (depth < limits.maxDepth() && timedPlay
+                            && ClockDecision.bank(limits, depth, stableIterations, board.currentPlayer().isInCheck(), score, elapsed, forecast)) {
+                        reason = CLOCK_BANK;
+                        break;
+                    }
                     if (depth < limits.maxDepth() && timedPlay && limits.guardedClock() && depth >= engine.config.SearchPolicyConfig.FORECAST_MIN_DEPTH && stable
                             && !board.currentPlayer().isInCheck() && Math.abs(score) < engine.config.EvaluationConfig.MATE_SCORE
-                            && DepthForecast.exceeds(elapsed, forecast, TimeUnit.MILLISECONDS.toNanos(limits.softMillis()))) {
+                            && DepthForecast.exceeds(elapsed, forecast, softNanos)) {
                         reason = NEXT_DEPTH_FORECAST;
                         break;
                     }
-                    if (depth < limits.maxDepth() && elapsed >= TimeUnit.MILLISECONDS.toNanos(limits.softMillis())) {
+                    // Overhead may consume the soft target before search starts. Try useful depth,
+                    // while every node still obeys the remaining hard deadline and cancellation.
+                    if (depth < limits.maxDepth() && elapsed >= softNanos && (softNanos > 0 || depth >= 3)) {
                         reason = SOFT_TIME_LIMIT;
                         break;
                     }
@@ -300,11 +312,16 @@ public final class IterativeSearch {
 
         SearchResult finish(Move move, Integer score, int depth, List<Move> pv, SearchResult.StopReason reason) {
             return new SearchResult(move, score, depth, nodes,
-                    TimeUnit.NANOSECONDS.toMillis(clock.getAsLong() - started), pv, reason,
+                    TimeUnit.NANOSECONDS.toMillis(elapsedNanos()), pv, reason,
                     cacheHits, cacheCutoffs, table == null ? 0 : table.size(), pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh,
                     nullProbes, nullCutoffs, lmrProbes, lmrResearches,
-                    new SearchTiming(preparation, abandoned, forecast, limits.softMillis(), limits.maxMillis(),
+                    new SearchTiming(preparation, abandoned, forecast, TimeUnit.NANOSECONDS.toMillis(softNanos), TimeUnit.NANOSECONDS.toMillis(hardNanos),
                             Math.max(0, gcMillis() - gcStarted), timings));
+        }
+
+        long elapsedNanos() {
+            long work = Math.max(0, clock.getAsLong() - started), prefix = limits.elapsedBeforeSearchNanos();
+            return work > Long.MAX_VALUE - prefix ? Long.MAX_VALUE : work + prefix;
         }
 
         boolean winningMate(Board root, int score, List<Move> pv) {

@@ -2,7 +2,7 @@ package engine.ai.search;
 
 import java.util.List;
 
-/** Monotonic engine-local timings; GC deltas are process-wide, not attributed exclusively to search. */
+/** Monotonic timings including supplied pre-search preparation; GC deltas are process-wide. */
 public record SearchTiming(long preparationNanos, long abandonedNanos, long forecastNanos,
                            long softMillis, long hardMillis, long gcMillis, List<Iteration> iterations) {
     public record Iteration(int depth, long nanos, long nodes, boolean completed) {}

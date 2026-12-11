@@ -9,7 +9,7 @@ public record SearchResult(Move move, Integer score, int completedDepth, long no
                            long cacheHits, long cacheCutoffs, int cacheEntries, long pvsProbes, long pvsResearches,
                            long aspirationFailLow, long aspirationFailHigh,
                            long nullProbes, long nullCutoffs, long lmrProbes, long lmrResearches, SearchTiming timing) {
-    public enum StopReason { DEPTH_LIMIT, NODE_LIMIT, TIME_LIMIT, SOFT_TIME_LIMIT, STOP_REQUEST, QUIESCENCE_LIMIT, TERMINAL, BOOK, FORCED_MOVE, WINNING_MATE, NEXT_DEPTH_FORECAST }
+    public enum StopReason { DEPTH_LIMIT, NODE_LIMIT, TIME_LIMIT, SOFT_TIME_LIMIT, STOP_REQUEST, QUIESCENCE_LIMIT, TERMINAL, BOOK, FORCED_MOVE, WINNING_MATE, NEXT_DEPTH_FORECAST, CLOCK_BANK }
     public SearchResult { principalVariation = List.copyOf(principalVariation); }
     public SearchResult(Move move, Integer score, int depth, long nodes, long elapsed,
                         List<Move> pv, StopReason reason, long hits, long cutoffs, int entries,

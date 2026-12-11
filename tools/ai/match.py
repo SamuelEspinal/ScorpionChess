@@ -12,6 +12,7 @@ import time
 import chess
 import chess.engine
 import chess.pgn
+from bridge_clock import adjusted_seconds
 from telemetry import record_move
 
 REPO = Path(__file__).resolve().parents[2]
@@ -38,7 +39,7 @@ def command(spec):
 def fingerprint(spec):
     cmd = command(spec)
     files = {part: hashlib.sha256(Path(part).read_bytes()).hexdigest() for part in cmd if Path(part).is_file()}
-    return dict(command=cmd, files=files, options=spec.get('options', {}))
+    return dict(command=cmd, files=files, options=spec.get('options', {}), clock_reserve=spec.get('clock_reserve', {}))
 
 
 def score_result(result, candidate_white):
@@ -98,7 +99,7 @@ def clock_limit(clocks, side, settings, setup_seconds=0):
         if not math.isfinite(overhead) or overhead < 0 or not math.isfinite(setup_seconds) or setup_seconds < 0:
             raise ValueError('Clock overhead/setup must be finite and nonnegative')
         # Mirror lichess-bot: reduce only the moving side, retaining a 1ms UCI floor.
-        reported[side] = max(.001, reported[side] - overhead - setup_seconds)
+        reported[side] = adjusted_seconds(reported[side], overhead, setup_seconds, settings.get('overhead_clock_fraction'))
     limit = chess.engine.Limit(white_clock=reported[0], black_clock=reported[1],
                               white_inc=settings['increment_seconds'], black_inc=settings['increment_seconds'])
     if 'movetime_seconds' in settings:
@@ -106,6 +107,13 @@ def clock_limit(clocks, side, settings, setup_seconds=0):
     if 'nodes' in settings:
         limit.nodes = settings['nodes']
     return limit
+
+
+def reserve_settings(settings, spec):
+    override = spec.get('clock_reserve', {})
+    if set(override) - {'move_overhead_seconds', 'overhead_clock_fraction'}:
+        raise ValueError('Engine clock override may change reserve only, not time control or search limits')
+    return dict(settings, **override)
 
 
 def play_game(engines, specs, opening, candidate_white, settings, pair, number):
@@ -134,8 +142,9 @@ def play_game(engines, specs, opening, candidate_white, settings, pair, number):
         protocol = getattr(engines[engine_index], 'protocol', None)
         if isinstance(protocol, TelemetryProtocol):
             protocol.search_strings.clear()
-        setup = time.monotonic() - started if 'move_overhead_seconds' in settings else 0
-        limit = clock_limit(clocks, side, settings, setup)
+        clock_settings = reserve_settings(settings, specs[engine_index])
+        setup = time.monotonic() - started if 'move_overhead_seconds' in clock_settings else 0
+        limit = clock_limit(clocks, side, clock_settings, setup)
         reported_clocks = [limit.white_clock, limit.black_clock]
         answer = None
         try:
