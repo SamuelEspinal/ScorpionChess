@@ -12,7 +12,7 @@ import engine.pieces.Piece;
 
 import static engine.pieces.Piece.PieceType.KING;
 
-public abstract class Player {
+public abstract class Player implements engine.position.PositionView.Side {
 
     protected final Board board;
     protected final King playerKing;

@@ -70,9 +70,9 @@ public record GameResult(Reason reason, Alliance winner) {
     }
 
     /** Conservative standard cases, not a solver for every possible locked dead position. */
-    public static boolean insufficientMaterial(Board board) {
+    public static boolean insufficientMaterial(engine.position.PositionView board) {
         int minors = 0, bishops = 0, colours = 0;
-        for (int side = 0; side < 2; side++) for (Piece piece : side == 0 ? board.getWhitePieces() : board.getBlackPieces()) {
+        for (int side = 0; side < 2; side++) for (engine.position.PositionView.Unit piece : side == 0 ? board.getWhitePieces() : board.getBlackPieces()) {
             switch (piece.getPieceType()) {
                 case KING -> { }
                 case BISHOP -> {

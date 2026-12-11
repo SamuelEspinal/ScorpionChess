@@ -34,6 +34,14 @@ public final class StaticExchangeEvaluator {
         return new ExchangePosition(move.getBoard(), checkpoint).estimate(move);
     }
 
+    public static Integer estimateView(engine.position.PositionView.Side player, engine.position.PositionView.Candidate move, Runnable checkpoint) {
+        checkpoint.run();
+        if (move.getBoard() != player.getCurrentBoard() || !player.getLegalMoves().contains(move)) return null;
+        if (move.isEnPassant() && player != move.getBoard().currentPlayer()) return null;
+        if (move.isCastlingMove()) throw new IllegalArgumentException("SEE view excludes castling");
+        return new ExchangePosition(move.getBoard(), checkpoint).estimate(move);
+    }
+
     private static void require(Move move) {
         if (move == null || move.getBoard() == null) throw new IllegalArgumentException("A board-bound move is required");
     }

@@ -1,13 +1,14 @@
 package engine.ai.evaluation;
 
-import engine.board.Board;
+import engine.position.PositionView;
 import engine.pieces.Piece;
+import engine.position.PositionView.Unit;
 
 /** Current-placement control, including pinned pieces; no legal-capture or future-route claim. */
 final class GeometricAttacks {
     private GeometricAttacks() {}
 
-    static boolean attacksSquare(final Board board, final Piece piece,
+    static boolean attacksSquare(final PositionView board, final Unit piece,
                                          final int targetRow, final int targetColumn) {
         final int sourceRow = piece.getPiecePosition() / 8;
         final int sourceColumn = piece.getPiecePosition() % 8;
@@ -29,7 +30,7 @@ final class GeometricAttacks {
         };
     }
 
-    private static boolean clearPath(final Board board, final int sourceRow, final int sourceColumn,
+    private static boolean clearPath(final PositionView board, final int sourceRow, final int sourceColumn,
                                       final int targetRow, final int targetColumn) {
         final int rowStep = Integer.signum(targetRow - sourceRow);
         final int columnStep = Integer.signum(targetColumn - sourceColumn);

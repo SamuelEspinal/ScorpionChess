@@ -1,7 +1,8 @@
 package engine.ai.evaluation;
 
-import engine.player.Player;
+import engine.position.PositionView.Side;
 import engine.pieces.Piece;
+import engine.position.PositionView.Unit;
 import static engine.config.EvaluationConfig.Pawns.*;
 
 import java.util.Collection;
@@ -19,26 +20,26 @@ public final class PawnStructureAnalyzer {
         return INSTANCE;
     }
 
-    public int isolatedPawnPenalty(final Player player) {
+    public int isolatedPawnPenalty(final Side player) {
         return calculateIsolatedPawnPenalty(createPawnColumnTable(calculatePlayerPawns(player)));
     }
 
-    public int doubledPawnPenalty(final Player player) {
+    public int doubledPawnPenalty(final Side player) {
         return calculatePawnColumnStack(createPawnColumnTable(calculatePlayerPawns(player)));
     }
 
-    public int pawnStructureScore(final Player player) {
+    public int pawnStructureScore(final Side player) {
         final int[] pawnsOnColumnTable = createPawnColumnTable(calculatePlayerPawns(player));
         return calculatePawnColumnStack(pawnsOnColumnTable) + calculateIsolatedPawnPenalty(pawnsOnColumnTable);
     }
 
-    int pawnStructureScore(Player player, PawnStructureCache.Facts facts) {
+    int pawnStructureScore(Side player, PawnStructureCache.Facts facts) {
         if (facts == null) return pawnStructureScore(player);
         var side = facts.side(player.getAlliance());
         return side.isolated() * ISOLATED_PAWN_PENALTY + side.doubled() * DOUBLED_PAWN_PENALTY;
     }
 
-    private static Collection<Piece> calculatePlayerPawns(final Player player) {
+    private static Collection<Unit> calculatePlayerPawns(final Side player) {
         return player.getActivePieces().stream().filter(piece -> piece.getPieceType() == Piece.PieceType.PAWN).collect(Collectors.toList());
     }
 
@@ -68,9 +69,9 @@ public final class PawnStructureAnalyzer {
         return numIsolatedPawns * ISOLATED_PAWN_PENALTY;
     }
 
-    private static int[] createPawnColumnTable(final Collection<Piece> playerPawns) {
+    private static int[] createPawnColumnTable(final Collection<Unit> playerPawns) {
         final int[] table = new int[8];
-        for(final Piece playerPawn : playerPawns) {
+        for(final Unit playerPawn : playerPawns) {
             table[playerPawn.getPiecePosition() % 8]++;
         }
         return table;

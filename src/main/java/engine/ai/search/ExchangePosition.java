@@ -1,7 +1,8 @@
 package engine.ai.search;
 
-import engine.board.Board;
-import engine.board.Move;
+import engine.position.PositionView;
+import engine.position.PositionView.Unit;
+import engine.position.PositionView.Candidate;
 import engine.pieces.Piece;
 
 /** Private SEE workspace, not a playable position: no history, move generation, or application state. */
@@ -12,23 +13,23 @@ final class ExchangePosition {
     private final int[] squares = new int[64];
     private final Runnable checkpoint;
 
-    ExchangePosition(Board board, Runnable checkpoint) {
+    ExchangePosition(PositionView board, Runnable checkpoint) {
         this.checkpoint = checkpoint;
-        for (Piece piece : board.getWhitePieces()) squares[piece.getPiecePosition()] = piece.getPieceType().ordinal() + 1;
-        for (Piece piece : board.getBlackPieces()) squares[piece.getPiecePosition()] = -(piece.getPieceType().ordinal() + 1);
+        for (Unit piece : board.getWhitePieces()) squares[piece.getPiecePosition()] = piece.getPieceType().ordinal() + 1;
+        for (Unit piece : board.getBlackPieces()) squares[piece.getPiecePosition()] = -(piece.getPieceType().ordinal() + 1);
     }
 
     /** King safety for a generated non-castling candidate, restoring this local workspace exactly. */
-    boolean isLegal(Move move) {
+    boolean isLegal(Candidate move) {
         checkpoint.run();
         int from = move.getCurrentCoordinate(), to = move.getDestinationCoordinate(), moving = squares[from], victim = squares[to];
-        int ep = move instanceof Move.PawnEnPassantAttack ? move.getAttackedPiece().getPiecePosition() : -1;
+        int ep = move.isEnPassant() ? move.getAttackedPiece().getPiecePosition() : -1;
         int epVictim = ep < 0 ? 0 : squares[ep];
         try {
             squares[from] = 0;
             if (ep >= 0) squares[ep] = 0;
-            squares[to] = move instanceof Move.PawnPromotion promotion
-                    ? Integer.signum(moving) * (promotion.getPromotionPieceType().ordinal() + 1) : moving;
+            squares[to] = move.getPromotionPieceType() != null
+                    ? Integer.signum(moving) * (move.getPromotionPieceType().ordinal() + 1) : moving;
             return safe(Integer.signum(moving));
         } finally {
             squares[from] = moving;
@@ -37,17 +38,17 @@ final class ExchangePosition {
         }
     }
 
-    Integer estimate(Move move) {
+    Integer estimate(Candidate move) {
         checkpoint.run();
         int from = move.getCurrentCoordinate(), to = move.getDestinationCoordinate(), moving = squares[from];
         int side = Integer.signum(moving), gain = move.isAttack() ? move.getAttackedPiece().getPieceValue() : 0;
         squares[from] = 0;
-        if (move instanceof Move.PawnEnPassantAttack) squares[move.getAttackedPiece().getPiecePosition()] = 0;
-        int placed = move instanceof Move.PawnPromotion promotion ? side * (promotion.getPromotionPieceType().ordinal() + 1) : moving;
+        if (move.isEnPassant()) squares[move.getAttackedPiece().getPiecePosition()] = 0;
+        int placed = move.getPromotionPieceType() != null ? side * (move.getPromotionPieceType().ordinal() + 1) : moving;
         gain += value(placed) - value(moving);
         squares[to] = placed;
         if (!safe(side)) return null;
-        if (QuietMoveOrdering.isQuiet(move)) return 0;
+        if (!move.isAttack() && move.getPromotionPieceType() == null) return 0;
         return gain - reply(to, -side);
     }
 

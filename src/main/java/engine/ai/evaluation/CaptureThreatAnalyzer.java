@@ -2,8 +2,9 @@ package engine.ai.evaluation;
 
 import engine.ai.search.StaticExchangeEvaluator;
 
-import engine.player.Player;
+import engine.position.PositionView.Side;
 import engine.pieces.Piece;
+import engine.position.PositionView.Unit;
 import java.util.concurrent.CancellationException;
 import static engine.config.EvaluationConfig.CaptureThreats.*;
 
@@ -11,7 +12,7 @@ import static engine.config.EvaluationConfig.CaptureThreats.*;
 public final class CaptureThreatAnalyzer {
     private CaptureThreatAnalyzer() {}
 
-    public static int score(Player player) {
+    public static int score(Side player) {
         check();
         if (GAIN_PERCENT == 0) return 0;
         boolean hasAttack = false;
@@ -26,7 +27,7 @@ public final class CaptureThreatAnalyzer {
             if (!move.isAttack() || move.getAttackedPiece().getPieceType() == Piece.PieceType.KING) continue;
             int victim = move.getAttackedPiece().getPiecePosition(); // En passant victim differs from the landing square.
             if (gains[victim] >= MAX_GAIN_PER_TARGET) continue; // Further attackers/promotion types cannot raise this capped reward.
-            Integer gain = StaticExchangeEvaluator.estimateFor(player, move, CaptureThreatAnalyzer::check);
+            Integer gain = StaticExchangeEvaluator.estimateView(player, move, CaptureThreatAnalyzer::check);
             if (gain == null || gain < MIN_GAIN) continue;
             gains[victim] = Math.max(gains[victim], gain);
         }

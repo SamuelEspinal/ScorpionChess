@@ -28,6 +28,9 @@ public final class SearchProfiler {
     void root(int depth, Move move, long nodes) {
         rootNodes.computeIfAbsent(depth, ignored -> new HashMap<>()).merge(CoordinateMoveCodec.encode(move), nodes, Long::sum);
     }
+    void rootCoordinate(int depth, String move, long nodes) {
+        rootNodes.computeIfAbsent(depth, ignored -> new HashMap<>()).merge(move, nodes, Long::sum);
+    }
     Map<Integer, Map<String, Long>> rootSnapshot() {
         Map<Integer, Map<String, Long>> result = new HashMap<>();
         rootNodes.forEach((depth, nodes) -> result.put(depth, Map.copyOf(nodes)));

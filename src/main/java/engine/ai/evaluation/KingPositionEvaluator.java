@@ -1,7 +1,8 @@
 package engine.ai.evaluation;
 
-import engine.board.Board;
+import engine.position.PositionView;
 import engine.pieces.Piece;
+import engine.position.PositionView.Unit;
 import engine.config.EvaluationConfig;
 import static engine.config.EvaluationConfig.Phase.*;
 
@@ -10,13 +11,13 @@ public final class KingPositionEvaluator {
 
     private KingPositionEvaluator() {}
 
-    public static int phase(Board board) {
+    public static int phase(PositionView board) {
         return Math.min(FULL, phase(board.getWhitePieces()) + phase(board.getBlackPieces()));
     }
 
-    private static int phase(Iterable<Piece> pieces) {
+    private static int phase(Iterable<? extends Unit> pieces) {
         int phase = 0;
-        for (Piece piece : pieces) {
+        for (Unit piece : pieces) {
             phase += switch (piece.getPieceType()) {
                 case KNIGHT, BISHOP -> MINOR;
                 case ROOK -> ROOK;
@@ -27,11 +28,11 @@ public final class KingPositionEvaluator {
         return phase;
     }
 
-    public static int bonus(Board board, Piece king) {
+    public static int bonus(PositionView board, Unit king) {
         return bonus(king, phase(board));
     }
 
-    static int bonus(Piece king, int phase) {
+    static int bonus(Unit king, int phase) {
         if (king.getPieceType() != Piece.PieceType.KING) {
             throw new IllegalArgumentException("Expected a king");
         }

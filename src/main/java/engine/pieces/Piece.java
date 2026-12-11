@@ -6,7 +6,7 @@ import engine.config.EvaluationConfig.Material;
 import engine.board.Board;
 import engine.board.Move;
 
-public abstract class Piece {
+public abstract class Piece implements engine.position.PositionView.Unit {
     
     public static final String Knight = null;
     protected final PieceType pieceType;

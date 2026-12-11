@@ -15,7 +15,7 @@ import java.util.Collection;
 
 
 
-public final class Board {
+public final class Board implements engine.position.PositionView {
 
     private final Piece[] boardConfig;
     private final Collection<Piece> whitePieces;

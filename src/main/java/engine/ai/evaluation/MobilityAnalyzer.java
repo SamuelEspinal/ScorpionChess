@@ -1,8 +1,9 @@
 package engine.ai.evaluation;
 
-import engine.player.Player;
-import engine.board.Move;
+import engine.position.PositionView.Side;
+import engine.position.PositionView.Candidate;
 import engine.pieces.Piece;
+import engine.position.PositionView.Unit;
 import static engine.config.EvaluationConfig.Mobility.*;
 
 /** Safe N/B/R/Q destinations, with capped penalties for restricted rooks. */
@@ -11,24 +12,24 @@ public final class MobilityAnalyzer {
 
     private MobilityAnalyzer() {}
 
-    public static int score(Player player) {
+    public static int score(Side player) {
         return score(player, KingPositionEvaluator.phase(player.getCurrentBoard()));
     }
 
-    static int score(Player player, int phase) {
+    static int score(Side player, int phase) {
         return score(player, phase, ROOK_RESTRICTED_PENALTY);
     }
 
-    static int scoreWithRestriction(Player player, int restrictedWeight) {
+    static int scoreWithRestriction(Side player, int restrictedWeight) {
         return score(player, KingPositionEvaluator.phase(player.getCurrentBoard()), restrictedWeight);
     }
 
-    private static int score(Player player, int phase, int restrictedWeight) {
+    private static int score(Side player, int phase, int restrictedWeight) {
         if (restrictedWeight < 0) throw new IllegalArgumentException("Negative rook restriction weight");
         int score = 0, scale = Math.min(ROOK_RESTRICTION_PHASE_SPAN, Math.max(0, engine.config.EvaluationConfig.Phase.FULL - phase));
         // Check evasions temporarily suppress mobility; they do not establish that a rook is trapped.
         byte[] rookMobility = restrictedWeight == 0 || scale == 0 || player.isInCheck() ? null : new byte[64];
-        for (Move move : player.getLegalMoves()) {
+        for (Candidate move : player.getLegalMoves()) {
             int weight = weight(move.getMovedPiece());
             if (weight != 0 && (!EXCLUDE_ENEMY_PAWN_ATTACKS || isPawnSafeDestination(player, move))
                     && isLegalPieceMove(player, move)) {
@@ -37,7 +38,7 @@ public final class MobilityAnalyzer {
                         && rookMobility[move.getCurrentCoordinate()] < ROOK_RESTRICTED_TARGET) rookMobility[move.getCurrentCoordinate()]++;
             }
         }
-        if (rookMobility != null) for (Piece piece : player.getActivePieces()) {
+        if (rookMobility != null) for (Unit piece : player.getActivePieces()) {
             if (piece.getPieceType() == Piece.PieceType.ROOK) {
                 score -= (ROOK_RESTRICTED_TARGET - rookMobility[piece.getPiecePosition()]) * restrictedWeight * scale / ROOK_RESTRICTION_PHASE_SPAN;
             }
@@ -47,19 +48,19 @@ public final class MobilityAnalyzer {
 
     // Pawn control is geometric, including pinned pawns and empty diagonals. Pawn pushes do not control squares.
     // A captured pawn cannot control its own square; another pawn protecting it still excludes that capture.
-    static boolean isPawnSafeDestination(Player player, Move move) {
+    static boolean isPawnSafeDestination(Side player, Candidate move) {
         int destination = move.getDestinationCoordinate(), column = destination % 8;
         int row = destination / 8 - player.getOpponent().getAlliance().getDirection();
         return !enemyPawnAt(player, row, column - 1) && !enemyPawnAt(player, row, column + 1);
     }
 
-    private static boolean enemyPawnAt(Player player, int row, int column) {
+    private static boolean enemyPawnAt(Side player, int row, int column) {
         if (row < 0 || row > 7 || column < 0 || column > 7) return false;
-        Piece piece = player.getCurrentBoard().getPiece(row * 8 + column);
+        Unit piece = player.getCurrentBoard().getPiece(row * 8 + column);
         return piece != null && piece.getPieceAlliance() != player.getAlliance() && piece.getPieceType() == Piece.PieceType.PAWN;
     }
 
-    private static int weight(Piece piece) {
+    private static int weight(Unit piece) {
         return switch (piece.getPieceType()) {
             case KNIGHT -> KNIGHT;
             case BISHOP -> BISHOP;
@@ -70,7 +71,7 @@ public final class MobilityAnalyzer {
     }
 
     // Caller supplies generated candidates. Pawns, promotions and castling are deliberately excluded.
-    static boolean isLegalPieceMove(Player player, Move move) {
+    static boolean isLegalPieceMove(Side player, Candidate move) {
         if (move.getBoard() != player.getCurrentBoard() || move.getMovedPiece().getPieceAlliance() != player.getAlliance()) return false;
         if (move.getMovedPiece().getPieceType() == Piece.PieceType.PAWN
                 || move.getMovedPiece().getPieceType() == Piece.PieceType.KING) return false;
@@ -88,7 +89,7 @@ public final class MobilityAnalyzer {
                 for (int distance = 1; distance < 8; distance++) {
                     int targetRow = row + dr * distance, targetColumn = column + dc * distance;
                     if (targetRow < 0 || targetRow > 7 || targetColumn < 0 || targetColumn > 7) break;
-                    Piece piece = at(player, move, targetRow, targetColumn);
+                    Unit piece = at(player, move, targetRow, targetColumn);
                     if (piece == null) continue;
                     if (piece.getPieceAlliance() == player.getAlliance()) break;
                     Piece.PieceType type = piece.getPieceType();
@@ -101,12 +102,12 @@ public final class MobilityAnalyzer {
         return true;
     }
 
-    private static boolean enemyAt(Player player, Move move, int row, int column, Piece.PieceType type) {
-        Piece piece = at(player, move, row, column);
+    private static boolean enemyAt(Side player, Candidate move, int row, int column, Piece.PieceType type) {
+        Unit piece = at(player, move, row, column);
         return piece != null && piece.getPieceAlliance() != player.getAlliance() && piece.getPieceType() == type;
     }
 
-    private static Piece at(Player player, Move move, int row, int column) {
+    private static Unit at(Side player, Candidate move, int row, int column) {
         if (row < 0 || row > 7 || column < 0 || column > 7) return null;
         int square = row * 8 + column;
         if (square == move.getCurrentCoordinate()) return null;

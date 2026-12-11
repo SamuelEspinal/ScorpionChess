@@ -8,7 +8,7 @@ import engine.pieces.Piece;
 import engine.pieces.Rook;
 
 
-public abstract class Move {
+public abstract class Move implements engine.position.PositionView.Candidate {
 
     protected final Board board;
     protected final int destinationCoordinate;
@@ -285,6 +285,7 @@ public abstract class Move {
     }
 
     public static class PawnEnPassantAttack extends PawnAttackMove {
+        @Override public boolean isEnPassant() { return true; }
 
         public PawnEnPassantAttack(final Board board,
                                    final Piece pieceMoved,

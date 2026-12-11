@@ -1,8 +1,9 @@
 package engine.ai.evaluation;
 
 import engine.Alliance;
-import engine.board.Board;
+import engine.position.PositionView;
 import engine.pieces.Piece;
+import engine.position.PositionView.Unit;
 import java.util.Arrays;
 import java.util.concurrent.CancellationException;
 
@@ -10,12 +11,12 @@ import java.util.concurrent.CancellationException;
 public final class PawnStructureCache {
     public static final int DEFAULT_CAPACITY = 4096;
     record Key(long white, long black) {
-        static Key of(Board board) {
+        static Key of(PositionView board) {
             long white = 0, black = 0;
-            for (Piece piece : board.whitePlayer().getActivePieces()) {
+            for (Unit piece : board.whitePlayer().getActivePieces()) {
                 if (piece.getPieceType() == Piece.PieceType.PAWN) white |= 1L << piece.getPiecePosition();
             }
-            for (Piece piece : board.blackPlayer().getActivePieces()) {
+            for (Unit piece : board.blackPlayer().getActivePieces()) {
                 if (piece.getPieceType() == Piece.PieceType.PAWN) black |= 1L << piece.getPiecePosition();
             }
             return new Key(white, black);
@@ -38,7 +39,7 @@ public final class PawnStructureCache {
         buckets = new Entry[capacity];
     }
 
-    public Facts get(Board board) {
+    public Facts get(PositionView board) {
         if (Thread.currentThread().isInterrupted()) throw new CancellationException("Pawn lookup cancelled");
         Key key = Key.of(board);
         int hash = key.hashCode();
