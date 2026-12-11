@@ -10,6 +10,24 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TestUciEngine {
+    @Test void reportsCompletedDepthAndSelectivePlySeparatelyWithNodeAccounting() {
+        try (Rig rig = new Rig()) {
+            rig.command("setoption name OwnBook value false");
+            rig.command("go depth 2"); rig.run();
+            String info = rig.lines.stream().filter(line -> line.startsWith("info depth 2 ")).reduce((a,b) -> b).orElseThrow();
+            assertTrue(info.contains(" seldepth "));
+            String work = rig.lines.stream().filter(line -> line.startsWith("info string work ")).reduce((a,b) -> b).orElseThrow();
+            Map<String,Long> counters = new HashMap<>();
+            for (String token : work.substring("info string work ".length()).split(" ")) {
+                String[] pair = token.split("="); counters.put(pair[0], Long.parseLong(pair[1]));
+            }
+            String[] fields = info.split(" ");
+            assertEquals(counters.get("main") + counters.get("quiet"), Long.parseLong(fields[Arrays.asList(fields).indexOf("nodes") + 1]));
+            assertEquals(counters.get("max_ply").longValue(), Long.parseLong(fields[Arrays.asList(fields).indexOf("seldepth") + 1]));
+            assertTrue(counters.get("main") > 0 && counters.get("quiet") > 0);
+        }
+    }
+
     @Test void exceptionFallbackIsExplicitAndDoesNotInventACompletedDepthOrScore() {
         try (Rig rig = new Rig((board, limits, control) -> { throw new IllegalStateException("fixture"); })) {
             rig.command("go wtime 1 btime 1");

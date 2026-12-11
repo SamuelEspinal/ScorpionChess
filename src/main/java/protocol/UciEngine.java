@@ -293,7 +293,10 @@ public final class UciEngine implements AutoCloseable {
         StringJoiner pv = new StringJoiner(" ");
         result.principalVariation().forEach(move -> pv.add(CoordinateMoveCodec.encode(move)));
         long overheadMillis = result.stopReason() == SearchResult.StopReason.BOOK ? TimeUnit.NANOSECONDS.toMillis(job.overheadNanos) : 0;
-        emit("info depth " + result.completedDepth() + score + " nodes " + result.nodes() + " time " + (result.elapsedMillis() + overheadMillis)
+        SearchWork work = result.work();
+        String selectiveDepth = result.nodes() == 0 || work.mainNodes() + work.quietNodes() != result.nodes()
+                ? "" : " seldepth " + work.maximumPly();
+        emit("info depth " + result.completedDepth() + selectiveDepth + score + " nodes " + result.nodes() + " time " + (result.elapsedMillis() + overheadMillis)
                 + (pv.length() == 0 ? "" : " pv " + pv));
         emit("info string request overhead_ns=" + job.overheadNanos + " original_soft_ms=" + job.request.limits().softMillis()
                 + " original_hard_ms=" + job.request.limits().maxMillis() + " remaining_hard_ns=" + job.searchLimits.remainingHardNanos()
@@ -313,6 +316,12 @@ public final class UciEngine implements AutoCloseable {
                 && result.stopReason() != SearchResult.StopReason.BOOK && result.stopReason() != SearchResult.StopReason.FORCED_MOVE;
         emit("info string search stop=" + result.stopReason() + " fallback=" + fallback + " pvs=" + result.pvsProbes() + "/" + result.pvsResearches()
                 + " null=" + result.nullProbes() + "/" + result.nullCutoffs() + " lmr=" + result.lmrProbes() + "/" + result.lmrResearches());
+        emit("info string work main=" + work.mainNodes() + " quiet=" + work.quietNodes() + " max_ply=" + work.maximumPly()
+                + " tt_probes=" + work.ttProbes() + " tt_hits=" + result.cacheHits() + " tt_cutoffs=" + result.cacheCutoffs()
+                + " main_move_cutoffs=" + work.mainMoveCutoffs() + " main_first=" + work.mainFirstMoveCutoffs()
+                + " quiet_move_cutoffs=" + work.quietMoveCutoffs() + " quiet_first=" + work.quietFirstMoveCutoffs()
+                + " lmr_improvements=" + work.lmrAlphaImprovements() + " lmr_retry_nodes=" + work.lmrResearchNodes()
+                + " pvs_retry_nodes=" + work.pvsResearchNodes());
     }
     private void emit(String line) { output.accept(line); }
     private void revoke() { if (active != null) active.control.requestStop(); active = null; }

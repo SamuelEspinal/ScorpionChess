@@ -10,6 +10,43 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TestMutablePosition {
+    @Test void deferredSearchChildrenKeepExactCheckGuardsAndRestoreTheParent() {
+        for (String fen : List.of(FenUtilities.START_FEN,
+                "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1",
+                "5k2/8/8/8/8/8/8/4K2R w K - 0 1",
+                "4k2r/8/8/8/8/8/8/5K2 b k - 0 1",
+                "6k1/8/8/3pP3/8/8/8/6K1 w - d6 0 1",
+                "8/8/8/R2pP2k/8/8/8/6K1 w - d6 0 1",
+                "7k/P7/8/8/8/8/8/7K w - - 0 1",
+                "k7/8/8/8/8/8/7p/K7 b - - 0 1",
+                "4r1k1/pp3ppp/8/8/8/8/PP3PPP/4K2R w K - 0 1")) {
+            Board board = FenUtilities.createGameFromFEN(fen);
+            var position = new MutablePosition(board, true); var root = position.root;
+            long hash = position.bits.zobristKey, flags = root.incrementalFlagHash();
+            for (var move : root.currentPlayer().getLegalMoves()) {
+                var expected = board.currentPlayer().makeMove(CoordinateMoveCodec.decode(board, code(move)));
+                var child = root.searchChild(move);
+                assertEquals(expected.getMoveStatus().isDone(), child != null);
+                if (child == null) continue;
+                assertNull(child.white.pieces); // Legality did not build evaluation/history/candidate metadata.
+                for (int repeat = 0; repeat < 2; repeat++) {
+                    assertEquals(expected.getToBoard().whitePlayer().isInCheck(), child.white.isInCheck());
+                    assertEquals(expected.getToBoard().blackPlayer().isInCheck(), child.black.isInCheck());
+                    assertSame(root, position.active);
+                    assertEquals(hash, position.bits.zobristKey);
+                    assertEquals(flags, root.incrementalFlagHash());
+                    assertEquals(fen, position.bits.currentFen());
+                }
+                position.enter(child);
+                try { parity(expected.getToBoard(), child); }
+                finally { position.leave(child); }
+                assertEquals(hash, position.bits.zobristKey);
+                assertEquals(flags, root.incrementalFlagHash());
+                assertSame(root, position.active);
+            }
+        }
+    }
+
     private static String code(MutablePosition.Step move) {
         return BoardUtils.INSTANCE.getPositionAtCoordinate(move.getCurrentCoordinate()) + BoardUtils.INSTANCE.getPositionAtCoordinate(move.to)
                 + (move.promotion == null ? "" : move.promotion.toString().toLowerCase(Locale.ROOT));

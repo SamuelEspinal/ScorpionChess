@@ -134,6 +134,9 @@ public final class IterativeSearch {
         long preparation, abandoned, forecast;
         long nodes, pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh;
         long nullProbes, nullCutoffs, lmrProbes, lmrResearches;
+        long mainNodes, quietNodes, ttProbes, mainMoveCutoffs, mainFirstMoveCutoffs, quietMoveCutoffs, quietFirstMoveCutoffs;
+        long lmrAlphaImprovements, lmrResearchNodes, pvsResearchNodes;
+        int maximumPly;
         int restrictedSearch, syntheticSearch;
         final QuietMoveOrdering quietMoves = new QuietMoveOrdering(historyEnabled, counterEnabled);
         long cacheHits, cacheCutoffs;
@@ -195,6 +198,7 @@ public final class IterativeSearch {
         }
 
         TranspositionTable.Entry probe(String key) {
+            ttProbes++;
             return profiler == null ? table.probe(key) : profiler.measure(SearchProfiler.Metric.CACHE, () -> table.probe(key));
         }
 
@@ -221,7 +225,11 @@ public final class IterativeSearch {
             }
         }
 
-        void visit() { check(); nodes++; }
+        void visit(int ply, boolean quiet) {
+            check(); nodes++;
+            if (quiet) quietNodes++; else mainNodes++;
+            maximumPly = Math.max(maximumPly, ply);
+        }
 
         SearchResult execute(Board board) {
             cancelled();
@@ -317,7 +325,9 @@ public final class IterativeSearch {
                     cacheHits, cacheCutoffs, table == null ? 0 : table.size(), pvsProbes, pvsResearches, aspirationFailLow, aspirationFailHigh,
                     nullProbes, nullCutoffs, lmrProbes, lmrResearches,
                     new SearchTiming(preparation, abandoned, forecast, TimeUnit.NANOSECONDS.toMillis(softNanos), TimeUnit.NANOSECONDS.toMillis(hardNanos),
-                            Math.max(0, gcMillis() - gcStarted), timings));
+                            Math.max(0, gcMillis() - gcStarted), timings),
+                    new SearchWork(mainNodes, quietNodes, maximumPly, ttProbes, mainMoveCutoffs, mainFirstMoveCutoffs,
+                            quietMoveCutoffs, quietFirstMoveCutoffs, lmrAlphaImprovements, lmrResearchNodes, pvsResearchNodes));
         }
 
         long elapsedNanos() {
@@ -371,7 +381,7 @@ public final class IterativeSearch {
 
         Value fullNode(Board board, int depth, int alpha, int beta, int ply, List<Move> previousPv) {
             if (depth == 0) return quiet(board, alpha, beta, ply, 8, 0);
-            visit();
+            visit(ply, false);
             GameResult result = adjudicate(board, ply);
             if (result.isTerminal()) return new Value(terminal(board, result, ply), List.of());
             int originalAlpha = alpha, originalBeta = beta;
@@ -457,7 +467,10 @@ public final class IterativeSearch {
                                 alpha, beta, ply + 1, List.of());
                         if (white ? child.score() > alpha : child.score() < beta) {
                             lmrResearches++;
-                            child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                            long retryStarted = nodes;
+                            try { child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint); }
+                            finally { lmrResearchNodes += nodes - retryStarted; }
+                            if (white ? child.score() > alpha : child.score() < beta) lmrAlphaImprovements++;
                         }
                     } else if (pvsEnabled && !line.isEmpty() && beta - alpha > 1) {
                         pvsProbes++;
@@ -465,7 +478,9 @@ public final class IterativeSearch {
                                 white ? alpha + 1 : beta, ply + 1, hint);
                         if (child.score() > alpha && child.score() < beta) {
                             pvsResearches++;
-                            child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                            long retryStarted = nodes;
+                            try { child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint); }
+                            finally { pvsResearchNodes += nodes - retryStarted; }
                         }
                     } else child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
                 } finally {
@@ -476,6 +491,8 @@ public final class IterativeSearch {
                 }
                 if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
                 if (alpha >= beta) {
+                    mainMoveCutoffs++;
+                    if (legalIndex == 1) mainFirstMoveCutoffs++;
                     if (restrictedSearch == 0 && !board.currentPlayer().isInCheck()) {
                         quietMoves.recordCutoff(move, depth, ply);
                     }
@@ -502,7 +519,7 @@ public final class IterativeSearch {
         }
 
         Value quietNode(Board board, int alpha, int beta, int ply, int remaining, int qply, int queenEvasions, int threatChecks, boolean threatLine) {
-            visit();
+            visit(ply, true);
             GameResult result = adjudicate(board, ply);
             if (result.isTerminal()) return new Value(terminal(board, result, ply), List.of());
             boolean checked = board.currentPlayer().isInCheck();
@@ -526,6 +543,7 @@ public final class IterativeSearch {
             boolean evasionChecks = options.threatQuiescence() && qply < engine.config.SearchPolicyConfig.KING_EVASION_CHECK_PLIES
                     && CheckingMoves.allowsEvasionChecks(board);
             boolean allowCheck = ordinaryChecks || evasionChecks;
+            int legalIndex = 0;
             for (Move move : moves) {
                 check();
                 boolean quietCheck = !checked && QuietMoveOrdering.isQuiet(move);
@@ -535,6 +553,7 @@ public final class IterativeSearch {
                 if (quietCheck && !queenThreat && !transition.getToBoard().currentPlayer().isInCheck()) continue;
                 if (quietCheck && !queenThreat && !ordinaryChecks && evasionChecks
                         && !CheckingMoves.hasFewEvasions(transition.getToBoard(), this::check)) continue;
+                legalIndex++;
                 Value child = quiet(transition.getToBoard(), alpha, beta, ply + 1, remaining - 1, qply + 1,
                         queenEvasions - (queenThreat ? 1 : 0), threatChecks - (quietCheck && !queenThreat && threatLine ? 1 : 0),
                         threatLine || queenThreat);
@@ -542,7 +561,11 @@ public final class IterativeSearch {
                     best = child.score(); line = prepend(move, child.line());
                 }
                 if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
-                if (alpha >= beta) break;
+                if (alpha >= beta) {
+                    quietMoveCutoffs++;
+                    if (legalIndex == 1) quietFirstMoveCutoffs++;
+                    break;
+                }
             }
             return new Value(best, line);
         }

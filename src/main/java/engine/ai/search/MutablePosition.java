@@ -36,6 +36,10 @@ final class MutablePosition {
         }
     }
     private static final UnitData[][][][] UNITS = new UnitData[2][6][64][16];
+    private static final int[] PAWN_OFFSETS = {8,16,7,9}, PAWN_FILES = {-1,1},
+            KNIGHT_OFFSETS = {-17,-15,-10,-6,6,10,15,17}, BISHOP_OFFSETS = {-9,-7,7,9},
+            ROOK_OFFSETS = {-8,-1,1,8}, QUEEN_OFFSETS = {-9,-8,-7,-1,1,7,8,9};
+    private static final Piece.PieceType[] PROMOTIONS = {QUEEN,ROOK,BISHOP,KNIGHT};
     static {
         for (Alliance side : Alliance.values()) for (Piece.PieceType type : Piece.PieceType.values())
             for (int square = 0; square < 64; square++) for (int flags = 0; flags < 16; flags++)
@@ -52,6 +56,9 @@ final class MutablePosition {
     final bitBoard bits;
     final Board original;
     private final UnitData[] squares = new UnitData[64];
+    // HashMap(32, 1f) visits bucket s & 31, then its insertion-ordered collision.
+    // At most two board squares share a bucket. Scratch is private to this workspace.
+    private final UnitData[] orderScratch = new UnitData[64];
     private final long[] packed = new long[4];
     private long firstFlags, flagsHash;
     final boolean trackHistory;
@@ -115,6 +122,11 @@ final class MutablePosition {
         int shift = (square % 16) * 4;
         long code = unit == null ? 0 : 1 + unit.getPieceType().ordinal() + (unit.getPieceAlliance().isWhite() ? 0 : 6);
         packed[square / 16] = (packed[square / 16] & ~(15L << shift)) | (code << shift);
+    }
+    private void orderPut(UnitData unit) {
+        int bucket = unit.getPiecePosition() & 31;
+        UnitData first = orderScratch[bucket];
+        orderScratch[first == null || first.getPiecePosition() == unit.getPiecePosition() ? bucket : bucket + 32] = unit;
     }
     boolean enter(Node node) {
         if (active == node) return false;
@@ -188,7 +200,7 @@ final class MutablePosition {
             boolean threat = false;
             if (board != null && moved.getPieceType() == PAWN && victim == null && promotion == null) {
                 int row = to / 8 + moved.getPieceAlliance().getDirection();
-                for (int df : new int[]{-1, 1}) {
+                for (int df : PAWN_FILES) {
                     int file = to % 8 + df;
                     UnitData target = row < 0 || row > 7 || file < 0 || file > 7 ? null : board.getPiece(row * 8 + file);
                     if (target != null && target.getPieceAlliance() != moved.getPieceAlliance() && target.getPieceType() == QUEEN) threat = true;
@@ -243,7 +255,7 @@ final class MutablePosition {
         public List<Step> getLegalMoves() { board.generate(); return moves; }
         public UnitData getPlayerKing() { return king; }
         public MutableSide getOpponent() { return side.isWhite() ? board.black : board.white; }
-        public boolean isInCheck() { return checked; }
+        public boolean isInCheck() { board.ensureChecks(); return checked; }
         public boolean isCastled() { return king.castled(); }
         public boolean isKingSideCastleCapable() { return king.kingside(); }
         public boolean isQueenSideCastleCapable() { return king.queenside(); }
@@ -260,6 +272,7 @@ final class MutablePosition {
         HistoryState history;
         int threatContext;
         boolean evasionChecks;
+        boolean checksKnown;
         Node(MutablePosition owner, Node parent, Step previous, int halfmove, int fullmove, Alliance turn) {
             this.owner = owner; this.parent = parent; this.previous = previous;
             this.halfmove = halfmove; this.fullmove = fullmove; this.turn = turn;
@@ -277,16 +290,29 @@ final class MutablePosition {
         Step getTransitionMove() { return previous; }
         void initialize() {
             if (parent != null) {
-                HashMap<Integer, UnitData> order = new HashMap<>(32, 1f);
                 Step move = previous;
                 List<UnitData> first = move == null || move.castle ? parent.white.pieces : parent.currentPlayer().pieces;
                 List<UnitData> second = move == null || move.castle ? parent.black.pieces : parent.currentPlayer().getOpponent().pieces;
-                for (List<UnitData> list : List.of(first, second)) for (UnitData piece : list)
-                    if (move == null || piece != move.moved && (!move.ep || piece != move.victim) && (!move.castle || piece != rookBefore)) order.put(piece.getPiecePosition(), piece);
-                if (move != null) order.put(move.to, getPiece(move.to));
-                if (move != null && move.castle) { int rookTo = move.to > move.getCurrentCoordinate() ? move.to - 1 : move.to + 1; order.put(rookTo, getPiece(rookTo)); }
                 List<UnitData> whites = new ArrayList<>(), blacks = new ArrayList<>();
-                for (UnitData piece : order.values()) (piece.getPieceAlliance().isWhite() ? whites : blacks).add(piece);
+                if (first.size() + second.size() > 32) {
+                    // Preserve resizing/iteration behavior for overpopulated imported positions too.
+                    HashMap<Integer, UnitData> order = new HashMap<>(32, 1f);
+                    for (List<UnitData> list : List.of(first, second)) for (UnitData piece : list)
+                        if (move == null || piece != move.moved && (!move.ep || piece != move.victim) && (!move.castle || piece != rookBefore)) order.put(piece.getPiecePosition(), piece);
+                    if (move != null) order.put(move.to, getPiece(move.to));
+                    if (move != null && move.castle) { int rookTo = move.to > move.getCurrentCoordinate() ? move.to - 1 : move.to + 1; order.put(rookTo, getPiece(rookTo)); }
+                    for (UnitData piece : order.values()) (piece.getPieceAlliance().isWhite() ? whites : blacks).add(piece);
+                } else {
+                    for (List<UnitData> list : List.of(first, second)) for (UnitData piece : list)
+                        if (move == null || piece != move.moved && (!move.ep || piece != move.victim) && (!move.castle || piece != rookBefore)) owner.orderPut(piece);
+                    if (move != null) owner.orderPut(getPiece(move.to));
+                    if (move != null && move.castle) { int rookTo = move.to > move.getCurrentCoordinate() ? move.to - 1 : move.to + 1; owner.orderPut(getPiece(rookTo)); }
+                    for (int bucket = 0; bucket < 32; bucket++) for (int slot = bucket; slot < 64; slot += 32) {
+                        UnitData piece = owner.orderScratch[slot];
+                        if (piece != null) (piece.getPieceAlliance().isWhite() ? whites : blacks).add(piece);
+                        owner.orderScratch[slot] = null;
+                    }
+                }
                 white.pieces = List.copyOf(whites); black.pieces = List.copyOf(blacks);
                 ep = move != null && move.jump ? getPiece(move.to) : null;
                 threatContext = move == null ? 0 : ((parent.threatContext << 1) | (move.pawnThreat ? 1 : 0)) & ((1 << engine.config.SearchPolicyConfig.THREAT_CONTEXT_PLIES) - 1);
@@ -295,6 +321,7 @@ final class MutablePosition {
             black.king = black.pieces.stream().filter(p -> p.getPieceType() == KING).findFirst().orElseThrow();
             white.checked = MoveGenerator.isSquareAttacked(owner.bits, white.king.getPiecePosition() ^ 56, false);
             black.checked = MoveGenerator.isSquareAttacked(owner.bits, black.king.getPiecePosition() ^ 56, true);
+            checksKnown = true;
             if (parent != null) evasionChecks = previous != null && previous.moved.getPieceType() == KING && parent.currentPlayer().checked
                     && currentPlayer().getOpponent().pieces.size() > 1 && currentPlayer().pieces.stream().anyMatch(p -> p.getPieceType() == QUEEN)
                     && currentPlayer().pieces.stream().filter(p -> p.getPieceType() != KING && p.getPieceType() != PAWN).count() >= 2;
@@ -330,12 +357,25 @@ final class MutablePosition {
             return move.board == this && move.moved.getPieceAlliance() == turn && (move.victim == null || move.victim.getPieceType() != KING)
                     && MoveGenerator.leavesKingSafe(owner.bits, move.encoded());
         }
-        Node child(Step move) {
+        void ensureChecks() {
+            if (checksKnown) return;
+            if (parent != owner.active || previous == null) throw new IllegalStateException("Inactive search check view");
+            // Some selective-search guards inspect check before recursion. Do only that work here.
+            var encoded = previous.encoded();
+            owner.bits.makeMove(encoded, true);
+            try {
+                white.checked = MoveGenerator.isSquareAttacked(owner.bits, owner.bits.kingSquare[0], false);
+                black.checked = MoveGenerator.isSquareAttacked(owner.bits, owner.bits.kingSquare[1], true);
+                checksKnown = true;
+            } finally { owner.bits.unmakeMove(encoded, true); }
+        }
+        Node child(Step move) { return child(move, true); }
+        Node searchChild(Step move) { return child(move, false); }
+        private Node child(Step move, boolean initialize) {
             if (!kingSafe(move)) return null;
             int clock = move.isAttack() || move.moved.getPieceType() == PAWN ? 0 : Math.addExact(halfmove, 1);
             Node child = new Node(owner, this, move, clock, Math.addExact(fullmove, turn.isBlack() ? 1 : 0), turn.isWhite() ? Alliance.BLACK : Alliance.WHITE);
-            owner.enter(child);
-            owner.leave(child);
+            if (initialize) { owner.enter(child); owner.leave(child); }
             return child;
         }
         Node nullChild() {
@@ -374,14 +414,14 @@ final class MutablePosition {
         private void add(List<Step> moves, UnitData unit, int to, boolean jump, boolean ep, boolean castle) {
             UnitData victim = ep ? this.ep : getPiece(to);
             if (unit.getPieceType() == PAWN && (to / 8 == 0 || to / 8 == 7))
-                for (Piece.PieceType type : new Piece.PieceType[]{QUEEN, ROOK, BISHOP, KNIGHT}) moves.add(new Step(this, unit, victim, to, type, ep, castle, jump));
+                for (Piece.PieceType type : PROMOTIONS) moves.add(new Step(this, unit, victim, to, type, ep, castle, jump));
             else moves.add(new Step(this, unit, victim, to, null, ep, castle, jump));
         }
         private void candidates(List<Step> moves, UnitData piece) {
             int from = piece.getPiecePosition(), row = from / 8, file = from % 8;
             if (piece.getPieceType() == PAWN) {
                 int direction = piece.getPieceAlliance().getDirection();
-                for (int offset : new int[]{8,16,7,9}) {
+                for (int offset : PAWN_OFFSETS) {
                     int to = from + direction * offset;
                     if (to < 0 || to >= 64) continue;
                     UnitData target = getPiece(to);
@@ -396,10 +436,10 @@ final class MutablePosition {
                 return;
             }
             int[] offsets = switch (piece.getPieceType()) {
-                case KNIGHT -> new int[]{-17,-15,-10,-6,6,10,15,17};
-                case BISHOP -> new int[]{-9,-7,7,9};
-                case ROOK -> new int[]{-8,-1,1,8};
-                default -> new int[]{-9,-8,-7,-1,1,7,8,9};
+                case KNIGHT -> KNIGHT_OFFSETS;
+                case BISHOP -> BISHOP_OFFSETS;
+                case ROOK -> ROOK_OFFSETS;
+                default -> QUEEN_OFFSETS;
             };
             for (int offset : offsets) {
                 int last = from;
