@@ -40,6 +40,23 @@ class TestUciEngine {
         }
     }
 
+    @Test void numericAndRetainedTableOptionsAreCapturedPerJob() {
+        List<SearchOptions> seen = new ArrayList<>();
+        try (Rig rig = new Rig((board, limits, control) -> {
+            seen.add(control.options()); control.requestStop();
+            return new IterativeSearch(control.options()).search(board,limits,control);
+        })) {
+            rig.command("uci");
+            assertTrue(rig.lines.contains("option name UseSafeTT type check default false"));
+            assertTrue(rig.lines.contains("option name RetainTT type check default false"));
+            rig.command("setoption name UseSafeTT value true"); rig.command("setoption name RetainTT value true");
+            rig.command("go depth 1"); rig.run();
+            assertTrue(seen.get(0).safeTranspositions()); assertTrue(seen.get(0).retainTranspositions());
+            rig.command("setoption name RetainTT value false"); rig.command("go depth 1"); rig.run();
+            assertTrue(seen.get(1).safeTranspositions()); assertFalse(seen.get(1).retainTranspositions());
+        }
+    }
+
     private static final class Rig implements AutoCloseable {
         final List<String> lines = new ArrayList<>();
         final ArrayDeque<Runnable> jobs = new ArrayDeque<>();

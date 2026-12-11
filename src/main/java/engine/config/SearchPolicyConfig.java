@@ -28,6 +28,8 @@ public final class SearchPolicyConfig {
     // LMR promoted after paired games and 5+3 validation; null move remains opt-in. Depths are in plies.
     public static final boolean NULL_MOVE_ENABLED = false, LMR_ENABLED = true;
     public static final boolean BITBOARDS_ENABLED = true;
+    // Numeric full-state keys and matched-history score reuse; retention is a separate policy.
+    public static final boolean SAFE_TT_ENABLED = false, RETAIN_TT_ENABLED = false;
     public static final int NULL_MIN_DEPTH = 4, NULL_REDUCTION = 2, NULL_MIN_NONPAWN_PIECES = 2;
     public static final int NULL_MIN_NONPAWN_MATERIAL = 1000, NULL_MAX_HALFMOVE_HORIZON = 90;
     public static final int LMR_MIN_DEPTH = 3, LMR_FIRST_REDUCED_MOVE = 5, LMR_REDUCTION = 1;

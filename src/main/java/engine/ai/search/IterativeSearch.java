@@ -22,6 +22,7 @@ public final class IterativeSearch {
     private final int cacheCapacity, pawnCacheCapacity;
     private final boolean historyEnabled, exchangeEnabled, counterEnabled, pvsEnabled, aspirationEnabled;
     private final SearchOptions options;
+    private final MutableSearch mutable;
     public IterativeSearch() { this(System::nanoTime, 16_384); }
     public IterativeSearch(boolean cacheEnabled) { this(System::nanoTime, cacheEnabled ? 16_384 : 0); }
     public IterativeSearch(SearchOptions options) {
@@ -59,12 +60,11 @@ public final class IterativeSearch {
         this.pvsEnabled = pvsEnabled;
         this.aspirationEnabled = aspirationEnabled;
         this.options = java.util.Objects.requireNonNull(options);
-    }
-
-    private MutableSearch mutableSearch() {
-        return new MutableSearch(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled,
+        mutable = new MutableSearch(clock, cacheCapacity, historyEnabled, exchangeEnabled, counterEnabled,
                 pawnCacheCapacity, pvsEnabled, aspirationEnabled, options);
     }
+
+    private MutableSearch mutableSearch() { return mutable; }
 
     public SearchResult search(Board board, SearchLimits limits) {
         return search(board, limits, true);

@@ -53,11 +53,15 @@ final class MutablePosition {
     final Board original;
     private final UnitData[] squares = new UnitData[64];
     private final long[] packed = new long[4];
+    private long firstFlags, flagsHash;
+    final boolean trackHistory;
     private final List<Identity> prior = new ArrayList<>();
     final Node root;
     Node active;
 
-    MutablePosition(Board board) {
+    MutablePosition(Board board) { this(board, false); }
+    MutablePosition(Board board, boolean trackHistory) {
+        this.trackHistory = trackHistory;
         original = board;
         bits = bitBoard.createBoard(board);
         for (Piece piece : board.getAllPieces()) set(piece.getPiecePosition(), unit(piece));
@@ -95,7 +99,18 @@ final class MutablePosition {
                 .anyMatch(m -> board.currentPlayer().makeMove(m).getMoveStatus().isDone())) rules |= (board.getEnPassantPawn().getPiecePosition() % 8 + 1) << 5;
         return new Identity(values[0], values[1], values[2], values[3], rules);
     }
+    static long mix(long value) {
+        value = (value ^ (value >>> 30)) * 0xbf58476d1ce4e5b9L;
+        value = (value ^ (value >>> 27)) * 0x94d049bb133111ebL;
+        return value ^ (value >>> 31);
+    }
+    private static long flagKey(UnitData unit) {
+        return unit == null || unit.flags == 0 ? 0 : mix(0x9e3779b97f4a7c15L
+                + unit.getPiecePosition() * 32L + unit.flags + (unit.getPieceAlliance().isWhite() ? 0 : 2048));
+    }
     private void set(int square, UnitData unit) {
+        flagsHash ^= flagKey(squares[square]) ^ flagKey(unit);
+        firstFlags = (firstFlags & ~(1L << square)) | (unit != null && unit.isFirstMove() ? 1L << square : 0);
         squares[square] = unit;
         int shift = (square % 16) * 4;
         long code = unit == null ? 0 : 1 + unit.getPieceType().ordinal() + (unit.getPieceAlliance().isWhite() ? 0 : 6);
@@ -106,7 +121,7 @@ final class MutablePosition {
         if (node.parent != active) throw new IllegalStateException("Search node is not a direct child");
         Step move = node.previous;
         if (move == null) {
-            bits.makeNullMove(); active = node;
+            bits.makeSearchNullMove(); active = node;
             if (node.white.pieces == null) node.initialize();
             return true;
         }
@@ -128,7 +143,7 @@ final class MutablePosition {
     void leave(Node node) {
         if (active != node || node.parent == null) throw new IllegalStateException("Unbalanced search undo");
         Step move = node.previous;
-        if (move == null) { bits.unmakeNullMove(); active = node.parent; return; }
+        if (move == null) { bits.unmakeSearchNullMove(); active = node.parent; return; }
         bits.unmakeMove(move.encoded(), true);
         set(move.getCurrentCoordinate(), move.moved);
         set(move.to, move.ep ? null : move.victim);
@@ -138,6 +153,27 @@ final class MutablePosition {
             set(rookTo, null); set(node.rookBefore.getPiecePosition(), node.rookBefore);
         }
         active = node.parent;
+    }
+    /** Compact immutable search-history chain; never retains a node, workspace or Board. */
+    static final class HistoryState {
+        final Identity position;
+        final HistoryState previous;
+        final long fingerprint;
+        final int length;
+        HistoryState(Identity position, HistoryState previous) {
+            this.position = position; this.previous = previous;
+            length = previous == null ? 1 : previous.length + 1;
+            fingerprint = mix(position.hashCode() ^ (previous == null ? 0 : previous.fingerprint));
+        }
+        static boolean same(HistoryState left, HistoryState right) {
+            if (left == right) return true;
+            if (left == null || right == null || left.length != right.length || left.fingerprint != right.fingerprint) return false;
+            while (left != right) {
+                if (left == null || right == null || !left.position.equals(right.position)) return false;
+                left = left.previous; right = right.previous;
+            }
+            return true;
+        }
     }
     static final class Step implements PositionView.Candidate {
         final Node board;
@@ -221,6 +257,7 @@ final class MutablePosition {
         final MutableSide white = new MutableSide(this, Alliance.WHITE), black = new MutableSide(this, Alliance.BLACK);
         UnitData ep, rookBefore;
         Identity repetition;
+        HistoryState history;
         int threatContext;
         boolean evasionChecks;
         Node(MutablePosition owner, Node parent, Step previous, int halfmove, int fullmove, Alliance turn) {
@@ -264,7 +301,30 @@ final class MutablePosition {
             int rules = (turn.isWhite() ? 0 : 1) | (owner.bits.currentGameState.castlingRights << 1);
             if (ep != null && currentPlayer().getLegalMoves().stream().anyMatch(m -> m.ep && kingSafe(m))) rules |= (ep.getPiecePosition() % 8 + 1) << 5;
             repetition = new Identity(owner.packed[0], owner.packed[1], owner.packed[2], owner.packed[3], rules);
+            if (owner.trackHistory) {
+                HistoryState previousHistory = parent == null || halfmove == 0 ? null : parent.history;
+                if (parent == null && halfmove != 0) for (int i = owner.prior.size() - 1; i >= 0; i--)
+                    previousHistory = new HistoryState(owner.prior.get(i), previousHistory);
+                history = new HistoryState(repetition, previousHistory);
+            }
         }
+        MutableTable.NumericKey numericKey(boolean threats) {
+            requireActive();
+            int rules = (turn.isWhite() ? 0 : 1) | (owner.bits.currentGameState.castlingRights << 1)
+                    | ((ep == null ? 0 : ep.getPiecePosition() % 8 + 1) << 5);
+            int kingFlags = white.king.flags | (black.king.flags << 4);
+            int context = threats ? threatContext : 0;
+            boolean evasions = threats && evasionChecks;
+            long hash = owner.bits.zobristKey ^ owner.flagsHash ^ mix(context + (evasions ? 256 : 0));
+            return new MutableTable.NumericKey(hash, new Identity(owner.packed[0], owner.packed[1], owner.packed[2], owner.packed[3], rules),
+                    owner.firstFlags, kingFlags, context, evasions, fullmove > Integer.MAX_VALUE - 64 ? fullmove : 0);
+        }
+        long recomputedFlagHash() {
+            requireActive(); long value = 0;
+            for (UnitData unit : owner.squares) value ^= flagKey(unit);
+            return value;
+        }
+        long incrementalFlagHash() { return owner.flagsHash; }
         boolean kingSafe(Step move) {
             requireActive();
             return move.board == this && move.moved.getPieceAlliance() == turn && (move.victim == null || move.victim.getPieceType() != KING)

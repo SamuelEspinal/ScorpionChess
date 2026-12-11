@@ -27,6 +27,7 @@ public final class SearchControl {
     public boolean isStopped() { return stopRequested; }
     public void awaitStop() throws InterruptedException { stopped.await(); }
     boolean allows(Move move) { return rootMoves == null || rootMoves.contains(CoordinateMoveCodec.encode(move)); }
+    boolean hasRootRestrictions() { return rootMoves != null; }
     boolean allowsCoordinate(String move) { return rootMoves == null || rootMoves.contains(move); }
     boolean hasListener() { return listener != null; }
     void publish(SearchResult result) { if (listener != null) listener.accept(result); }

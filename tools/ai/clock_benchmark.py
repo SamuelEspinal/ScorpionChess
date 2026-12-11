@@ -88,6 +88,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--stage', choices=['clock', 'normal', 'goal', 'fixed', 'book', 'boundary'], required=True)
     parser.add_argument('--live-jvm', action='store_true', help='Use the deployed JVM options instead of the fixed-heap comparison profile')
+    parser.add_argument('--safe-tt', action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument('--retain-tt', action=argparse.BooleanOptionalAction, default=None)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     cases = json.loads(args.fixtures.read_text())
@@ -97,6 +99,8 @@ def main():
                     java=java, jvm=['-Xmx512m', '-XX:ActiveProcessorCount=2', '-Djava.awt.headless=true'],
                     book=args.stage == 'book', lmr=True, null=False, quiet_checks=False, threat=True, guarded=False,
                     bridge_reserve_ms=2000, goal_depth=10, goal_seconds=5, reference_nodes=1000000)
+    if args.safe_tt is not None: identity['requested_safe_tt'] = args.safe_tt
+    if args.retain_tt is not None: identity['requested_retain_tt'] = args.retain_tt
     if args.stage == 'boundary': identity['reserve_fraction'] = .2
     if args.stage == 'book': identity['book_variety'] = False
     if args.live_jvm: identity['jvm'] = ['-Djava.awt.headless=true']
@@ -129,6 +133,8 @@ def main():
                     if args.stage == 'book': options['BookVariety'] = False
                     if 'UseBitboards' in engine.options: options['UseBitboards'] = bitboard
                     if 'UseAdaptiveClock' in engine.options: options['UseAdaptiveClock'] = adaptive
+                    if args.safe_tt is not None and 'UseSafeTT' in engine.options: options['UseSafeTT'] = args.safe_tt
+                    if args.retain_tt is not None and 'RetainTT' in engine.options: options['RetainTT'] = args.retain_tt
                     engine.configure(options)
                     warm_started = time.perf_counter()
                     engine.play(chess.Board(), chess.engine.Limit(nodes=2000), game=object())
@@ -168,6 +174,8 @@ def main():
                                    strings=list(engine.protocol.search_strings),
                                    system_cpu_percent=cpu_percent(before, after) if elapsed >= .5 else None, **details)
                         row['external_cpu_percent'] = max(0, cpu_percent(before, after) - 100 * (cpu_after - cpu_before) / (after[1] - before[1])) if before and elapsed >= .5 and after[1] > before[1] else None
+                        if args.safe_tt is not None: row['safe_tt'] = options.get('UseSafeTT', False)
+                        if args.retain_tt is not None: row['retain_tt'] = options.get('RetainTT', False)
                         output.write(json.dumps(row) + '\n'); output.flush(); rows.append(row); seen.add(key)
             print('Finished', args.stage, case['label'], flush=True)
     scored_path = args.output / 'changed-reference.json'

@@ -25,7 +25,7 @@ public final class ComputerPlayer {
     private final RandomGenerator random;
 
     public ComputerPlayer() {
-        this(OpeningBook::bundled, (board, limits) -> new IterativeSearch().search(board, limits),
+        this(OpeningBook::bundled, new engine.ai.search.SearchSession()::search,
                 OpeningBookConfig.RANDOM_SEED == 0 ? new Random() : new Random(OpeningBookConfig.RANDOM_SEED));
     }
 

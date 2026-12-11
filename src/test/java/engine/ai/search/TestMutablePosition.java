@@ -85,6 +85,60 @@ class TestMutablePosition {
                     actual.cacheHits(), actual.cacheCutoffs(), actual.pvsProbes(), actual.pvsResearches(), actual.lmrProbes(), actual.lmrResearches()), fixture.id()+" lmr="+lmr);
         }
     }
+    @Test void detachedNullDomainMaintainsBothClocksAndRestoresAllState() {
+        List<Board> roots = new ArrayList<>();
+        for (engine.Alliance side : engine.Alliance.values()) {
+            Board.Builder builder = new Board.Builder().setMoveMaker(side).setClocks(17,42);
+            Board.createStandardBoard().getAllPieces().forEach(builder::setPiece); roots.add(builder.build());
+        }
+        roots.add(FenUtilities.createGameFromFEN("6k1/8/8/3pP3/8/8/8/6K1 w - d6 0 19"));
+        for (Board board : roots) {
+            var position = new MutablePosition(board,true); var root = position.root; var key = root.numericKey(true);
+            String before = position.bits.currentFen(); var child = root.nullChild();
+            position.enter(child);
+            try {
+                Board expected = SelectiveSearchPolicy.nullSnapshot(board); parity(expected,child);
+                assertEquals(0,position.bits.fiftyMoveCounter); assertEquals(board.getFullMoveNumber(),position.bits.plyCount/2+1);
+                var step = child.currentPlayer().getLegalMoves().stream().filter(child::kingSafe).findFirst().orElseThrow();
+                var real = child.child(step); position.enter(real);
+                try { parity(expected.currentPlayer().makeMove(CoordinateMoveCodec.decode(expected,step.coordinate())).getToBoard(),real); }
+                finally { position.leave(real); }
+            } finally { position.leave(child); }
+            assertEquals(before,position.bits.currentFen()); assertEquals(key,root.numericKey(true)); parity(board,root);
+        }
+        for (engine.Alliance side : engine.Alliance.values()) {
+            Board.Builder builder = new Board.Builder().setMoveMaker(side).setClocks(0,Integer.MAX_VALUE);
+            Board.createStandardBoard().getAllPieces().forEach(builder::setPiece);
+            Board board = builder.build(); var position = new MutablePosition(board,true); String before = position.bits.currentFen();
+            var child = position.root.nullChild(); position.enter(child);
+            try { assertEquals(FenUtilities.createFENFromGame(SelectiveSearchPolicy.nullSnapshot(board)),position.bits.currentFen()); }
+            finally { position.leave(child); }
+            assertEquals(before,position.bits.currentFen());
+        }
+    }
+    @Test void recordedQualityGapsRetainObjectAndMutableSemanticsWithFullHistories() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/benchmarks/throughput-quality-20261211.tsv")) {
+            assertNotNull(stream);
+            for (String row : new String(stream.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).lines().toList()) {
+                if (row.startsWith("#") || row.startsWith("id\t") || row.isBlank()) continue;
+                String[] fields = row.split("\t",-1); Board board = FenUtilities.createGameFromFEN(fields[1]);
+                for (String uci : fields[2].split(" ")) {
+                    var transition = board.currentPlayer().makeMove(CoordinateMoveCodec.decode(board,uci));
+                    assertTrue(transition.getMoveStatus().isDone()); board = transition.getToBoard();
+                }
+                assertEquals(fields[3],FenUtilities.createFENFromGame(board));
+                var limits = new SearchLimits(Integer.parseInt(fields[4]),2000000,Long.MAX_VALUE);
+                var object = new IterativeSearch(() -> 0L,16384,true,true,true,4096,true,true,new SearchOptions(false,true,false,true,false,false,false)).search(board,limits);
+                var mutable = new IterativeSearch(() -> 0L,16384,true,true,true,4096,true,true,new SearchOptions(false,true,false,true,true,false,false)).search(board,limits);
+                var numeric = new IterativeSearch(() -> 0L,16384,true,true,true,4096,true,true,new SearchOptions(false,true,false,true,true,true,false)).search(board,limits);
+                assertEquals(limits.maxDepth(),object.completedDepth());
+                assertEquals(Arrays.asList(object.move(),object.score(),object.nodes(),object.principalVariation()),
+                        Arrays.asList(mutable.move(),mutable.score(),mutable.nodes(),mutable.principalVariation()),fields[0]);
+                assertEquals(object.score(),numeric.score(),fields[0]); assertEquals(object.move(),numeric.move(),fields[0]);
+                assertEquals(object.completedDepth(),numeric.completedDepth());
+            }
+        }
+    }
     private static long perft(MutablePosition.Node node, int depth) {
         if (depth == 0) return 1;
         long total = 0, hash = node.owner.bits.zobristKey;

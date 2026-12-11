@@ -305,9 +305,14 @@ public class bitBoard {
         hasCachedInCheckValue = false;
     }
 
-    public void makeNullMove() {
-        long nextPly = nextPly();
-        int nextFifty = Math.addExact(currentGameState.fiftyMoveCounter, 1);
+    public void makeNullMove() { makeNullMove(false); }
+
+    /** Detached search domain: flip turn/clear EP, reset draw clock and retain the full-move number. */
+    public void makeSearchNullMove() { makeNullMove(true); }
+
+    private void makeNullMove(boolean detached) {
+        long nextPly = detached ? plyCount + (isWhiteToMove ? 1 : -1) : nextPly();
+        int nextFifty = detached ? 0 : Math.addExact(currentGameState.fiftyMoveCounter, 1);
         isWhiteToMove = !isWhiteToMove;
         updateTurn();
 
@@ -325,10 +330,14 @@ public class bitBoard {
         hasCachedInCheckValue = false;
     }
 
-    public void unmakeNullMove() {
+    public void unmakeNullMove() { unmakeNullMove(false); }
+
+    public void unmakeSearchNullMove() { unmakeNullMove(true); }
+
+    private void unmakeNullMove(boolean detached) {
         isWhiteToMove = !isWhiteToMove;
         updateTurn();
-        plyCount--;
+        plyCount += detached ? (isWhiteToMove ? -1 : 1) : -1;
         gameStateHistory.pop();
         currentGameState = gameStateHistory.peek();
         updateState();

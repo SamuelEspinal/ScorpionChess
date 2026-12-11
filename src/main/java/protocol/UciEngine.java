@@ -14,6 +14,10 @@ import pgn.FenUtilities;
 /** Headless UCI adapter. Reader and worker are separate; only the active job may publish output. */
 public final class UciEngine implements AutoCloseable {
     @FunctionalInterface interface Searcher { SearchResult search(Board board, SearchLimits limits, SearchControl control); }
+    private static final class SessionSearcher implements Searcher {
+        final SearchSession session = new SearchSession();
+        @Override public SearchResult search(Board board, SearchLimits limits, SearchControl control) { return session.search(board, limits, control); }
+    }
     private final Consumer<String> output;
     private final Executor executor;
     private final ExecutorService ownedWorker;
@@ -27,6 +31,7 @@ public final class UciEngine implements AutoCloseable {
     private boolean threatQuiescence = engine.config.SearchPolicyConfig.THREAT_QUIESCENCE_ENABLED;
     private boolean guardedClock;
     private boolean adaptiveClock = engine.config.SearchPolicyConfig.ADAPTIVE_CLOCK_ENABLED;
+    private boolean safeTT = engine.config.SearchPolicyConfig.SAFE_TT_ENABLED, retainTT = engine.config.SearchPolicyConfig.RETAIN_TT_ENABLED;
     private boolean bitboards = engine.config.SearchPolicyConfig.BITBOARDS_ENABLED;
     private boolean quietChecks = engine.config.SearchPolicyConfig.QUIET_CHECKS_ENABLED;
     private Board board = Board.createStandardBoard();
@@ -38,7 +43,7 @@ public final class UciEngine implements AutoCloseable {
             Thread thread = new Thread(task, "ScorpionChess-UCI-search");
             thread.setDaemon(true);
             return thread;
-        }), (board, limits, control) -> new IterativeSearch(control.options()).search(board, limits, control), true, OpeningBook::bundled, System::nanoTime);
+        }), new SessionSearcher(), true, OpeningBook::bundled, System::nanoTime);
     }
     UciEngine(Consumer<String> output, Executor executor, Searcher search) { this(output, executor, search, false, null, System::nanoTime); }
     UciEngine(Consumer<String> output, Executor executor, Searcher search, ComputerPlayer.BookSource books) {
@@ -77,6 +82,8 @@ public final class UciEngine implements AutoCloseable {
                     emit("option name UseNullMove type check default " + engine.config.SearchPolicyConfig.NULL_MOVE_ENABLED);
                     emit("option name UseLMR type check default " + engine.config.SearchPolicyConfig.LMR_ENABLED);
                     emit("option name UseBitboards type check default " + engine.config.SearchPolicyConfig.BITBOARDS_ENABLED);
+                    emit("option name UseSafeTT type check default " + engine.config.SearchPolicyConfig.SAFE_TT_ENABLED);
+                    emit("option name RetainTT type check default " + engine.config.SearchPolicyConfig.RETAIN_TT_ENABLED);
                     emit("option name UseThreatQuiescence type check default " + engine.config.SearchPolicyConfig.THREAT_QUIESCENCE_ENABLED);
                     emit("option name UseQuietChecks type check default " + engine.config.SearchPolicyConfig.QUIET_CHECKS_ENABLED);
                     emit("option name UseGuardedClock type check default false");
@@ -86,7 +93,7 @@ public final class UciEngine implements AutoCloseable {
                 case "setoption" -> option(words);
                 case "isready" -> emit("readyok");
                 case "position" -> { Board replacement = position(words); revoke(); board = replacement; }
-                case "ucinewgame" -> { revoke(); board = Board.createStandardBoard(); }
+                case "ucinewgame" -> { revoke(); if (search instanceof SessionSearcher retained) retained.session.reset(); board = Board.createStandardBoard(); }
                 case "go" -> { long received = clock.getAsLong(); start(request(words), received); }
                 case "stop" -> { if (active != null) active.control.requestStop(); }
                 case "quit" -> close();
@@ -99,13 +106,15 @@ public final class UciEngine implements AutoCloseable {
     private void option(String[] words) {
         if (words.length != 5 || !words[1].equals("name") || !words[3].equals("value")) return;
         String name = words[2];
-        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr", "usequietchecks", "usethreatquiescence", "useguardedclock", "usebitboards", "useadaptiveclock").contains(name.toLowerCase(Locale.ROOT))) return;
+        if (!Set.of("ownbook", "bookvariety", "usenullmove", "uselmr", "usequietchecks", "usethreatquiescence", "useguardedclock", "usebitboards", "useadaptiveclock", "usesafett", "retaintt").contains(name.toLowerCase(Locale.ROOT))) return;
         if (!words[4].equals("true") && !words[4].equals("false")) throw new IllegalArgumentException("Expected true or false");
         revoke();
         if (name.equalsIgnoreCase("OwnBook")) ownBook = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("BookVariety")) bookVariety = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseNullMove")) nullMove = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseLMR")) lateReductions = Boolean.parseBoolean(words[4]);
+        else if (name.equalsIgnoreCase("UseSafeTT")) safeTT = Boolean.parseBoolean(words[4]);
+        else if (name.equalsIgnoreCase("RetainTT")) retainTT = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseBitboards")) bitboards = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseQuietChecks")) quietChecks = Boolean.parseBoolean(words[4]);
         else if (name.equalsIgnoreCase("UseGuardedClock")) guardedClock = Boolean.parseBoolean(words[4]);
@@ -194,7 +203,7 @@ public final class UciEngine implements AutoCloseable {
             this.received = received;
             useBook = ownBook && !request.waitForStop();
             variety = bookVariety;
-            control = new SearchControl(result -> publish(this, result), request.roots(), new SearchOptions(nullMove, lateReductions, quietChecks, threatQuiescence, bitboards));
+            control = new SearchControl(result -> publish(this, result), request.roots(), new SearchOptions(nullMove, lateReductions, quietChecks, threatQuiescence, bitboards, safeTT, retainTT));
         }
     }
     private void start(Request request, long received) {

@@ -3,7 +3,11 @@ package engine.ai.search;
 import engine.config.SearchPolicyConfig;
 
 /** Immutable feature policy; explicit comparison flags never change evaluation weights. */
-public record SearchOptions(boolean nullMove, boolean lateReductions, boolean quietChecks, boolean threatQuiescence, boolean bitboards) {
+public record SearchOptions(boolean nullMove, boolean lateReductions, boolean quietChecks, boolean threatQuiescence, boolean bitboards, boolean safeTranspositions, boolean retainTranspositions) {
+    public SearchOptions(boolean nullMove, boolean lateReductions, boolean quietChecks, boolean threatQuiescence, boolean bitboards) {
+        this(nullMove, lateReductions, quietChecks, threatQuiescence, bitboards,
+                SearchPolicyConfig.SAFE_TT_ENABLED, SearchPolicyConfig.RETAIN_TT_ENABLED);
+    }
     public SearchOptions(boolean nullMove, boolean lateReductions, boolean quietChecks, boolean threatQuiescence) {
         this(nullMove, lateReductions, quietChecks, threatQuiescence, SearchPolicyConfig.BITBOARDS_ENABLED);
     }

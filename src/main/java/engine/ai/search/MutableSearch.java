@@ -24,6 +24,7 @@ final class MutableSearch {
     private final int cacheCapacity, pawnCacheCapacity;
     private final boolean historyEnabled, exchangeEnabled, counterEnabled, pvsEnabled, aspirationEnabled;
     private final SearchOptions options;
+    private MutableTable retainedTable;
     MutableSearch(LongSupplier clock, int cacheCapacity, boolean historyEnabled, boolean exchangeEnabled, boolean counterEnabled, int pawnCacheCapacity, boolean pvsEnabled, boolean aspirationEnabled, SearchOptions options) {
         if (cacheCapacity < 0) throw new IllegalArgumentException("Negative cache capacity");
         if (pawnCacheCapacity < 0) throw new IllegalArgumentException("Negative pawn-cache capacity");
@@ -41,7 +42,14 @@ final class MutableSearch {
     SearchResult search(engine.board.Board board, SearchLimits limits, SearchControl control, boolean reuseResult, boolean reuseTransitions, SearchProfiler profiler) {
         Run run = new Run(limits, profiler, reuseResult, reuseTransitions, control);
         run.cancelled();
-        return run.execute(new MutablePosition(board).root);
+        return run.execute(new MutablePosition(board, options.safeTranspositions()).root);
+    }
+
+    private synchronized MutableTable tableForRun(boolean reuseResult) {
+        if (cacheCapacity == 0) return null;
+        if (!options.safeTranspositions() || !options.retainTranspositions() || !reuseResult) return new MutableTable(cacheCapacity);
+        if (retainedTable == null) retainedTable = new MutableTable(cacheCapacity);
+        return retainedTable;
     }
 
     private record Value(int score, List<Step> line) {}
@@ -64,7 +72,7 @@ final class MutableSearch {
         List<engine.board.Move> boundPv = List.of();
         final MutableOrdering quietMoves = new MutableOrdering(historyEnabled, counterEnabled);
         long cacheHits, cacheCutoffs;
-        final MutableTable table = cacheCapacity == 0 ? null : new MutableTable(cacheCapacity);
+        final MutableTable table;
         final PawnStructureCache pawnCache = pawnCacheCapacity == 0 ? null : new PawnStructureCache(pawnCacheCapacity);
         final SearchProfiler profiler;
         final boolean reuseResult, reuseTransitions;
@@ -77,6 +85,7 @@ final class MutableSearch {
             this.reuseResult = reuseResult;
             this.reuseTransitions = reuseTransitions;
             this.control = control;
+            table = tableForRun(reuseResult);
         }
 
         GameResult adjudicate(Node board) {
@@ -115,7 +124,9 @@ final class MutableSearch {
             return profiler == null ? work.get() : profiler.measure(SearchProfiler.Metric.SEE, work);
         }
 
-        String cacheKey(Node board) {
+        Object cacheKey(Node board) {
+            if (options.safeTranspositions()) return profiler == null ? board.numericKey(options.threatQuiescence())
+                    : profiler.measure(SearchProfiler.Metric.CACHE, () -> board.numericKey(options.threatQuiescence()));
             String key = profiler == null ? MutableTable.key(board)
                     : profiler.measure(SearchProfiler.Metric.CACHE, () -> MutableTable.key(board));
             // Threat continuations at a leaf depend on recent moves as well as the current position.
@@ -124,7 +135,7 @@ final class MutableSearch {
             return MutableChecks.allowsEvasionChecks(board) ? key + "|evasionChecks" : key;
         }
 
-        MutableTable.Entry probe(String key) {
+        MutableTable.Entry probe(Object key) {
             return profiler == null ? table.probe(key) : profiler.measure(SearchProfiler.Metric.CACHE, () -> table.probe(key));
         }
 
@@ -308,8 +319,9 @@ final class MutableSearch {
             GameResult result = adjudicate(board, ply);
             if (result.isTerminal()) return new Value(terminal(board, result, ply), List.of());
             int originalAlpha = alpha, originalBeta = beta;
-            boolean cacheAllowed = table != null && restrictedSearch == 0;
-            String key = cacheAllowed ? cacheKey(board) : null;
+            boolean cacheAllowed = table != null && restrictedSearch == 0
+                    && (!options.safeTranspositions() || ply != 0 || !control.hasRootRestrictions());
+            Object key = cacheAllowed ? cacheKey(board) : null;
             MutableTable.Entry entry = cacheAllowed ? probe(key) : null;
             Step cachedMove = null;
             if (profiler != null && cacheAllowed && entry == null) profiler.count(SearchProfiler.Metric.CACHE_MISS);
@@ -420,7 +432,8 @@ final class MutableSearch {
                         : best >= originalBeta ? MutableTable.Bound.LOWER : MutableTable.Bound.EXACT;
                 store(new MutableTable.Entry(key, depth, MutableTable.encodeMate(best, ply),
                         bound, board.getHalfMoveClock() == 0,
-                        line.stream().map(MutableTable.StoredMove::of).toList()));
+                        line.stream().map(MutableTable.StoredMove::of).toList(),
+                        options.safeTranspositions() ? board.history : null, board.halfmove));
             }
             return new Value(best, line);
         }
