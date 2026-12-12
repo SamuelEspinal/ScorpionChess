@@ -108,7 +108,7 @@ final class MutableOrdering {
         return priority(move, ply, null);
     }
 
-    private int priority(Step move, int ply, Step counter) {
+    int priority(Step move, int ply, Step counter) {
         // One killer rank outweighs a countermove plus even a fully saturated history score.
         return killerPriority(move, ply) * 2 * (MAX_HISTORY + 1)
                 + (move.equals(counter) ? MAX_HISTORY + 1 : 0) + historyPriority(move);

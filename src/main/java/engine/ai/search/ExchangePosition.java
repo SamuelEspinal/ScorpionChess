@@ -15,6 +15,15 @@ final class ExchangePosition {
 
     ExchangePosition(PositionView board, Runnable checkpoint) {
         this.checkpoint = checkpoint;
+        load(board);
+    }
+
+    void reset(PositionView board) {
+        java.util.Arrays.fill(squares, 0);
+        load(board);
+    }
+
+    private void load(PositionView board) {
         for (Unit piece : board.getWhitePieces()) squares[piece.getPiecePosition()] = piece.getPieceType().ordinal() + 1;
         for (Unit piece : board.getBlackPieces()) squares[piece.getPiecePosition()] = -(piece.getPieceType().ordinal() + 1);
     }
@@ -42,14 +51,21 @@ final class ExchangePosition {
         checkpoint.run();
         int from = move.getCurrentCoordinate(), to = move.getDestinationCoordinate(), moving = squares[from];
         int side = Integer.signum(moving), gain = move.isAttack() ? move.getAttackedPiece().getPieceValue() : 0;
-        squares[from] = 0;
-        if (move.isEnPassant()) squares[move.getAttackedPiece().getPiecePosition()] = 0;
+        int victim = squares[to], ep = move.isEnPassant() ? move.getAttackedPiece().getPiecePosition() : -1;
+        int epVictim = ep < 0 ? 0 : squares[ep];
         int placed = move.getPromotionPieceType() != null ? side * (move.getPromotionPieceType().ordinal() + 1) : moving;
         gain += value(placed) - value(moving);
-        squares[to] = placed;
-        if (!safe(side)) return null;
-        if (!move.isAttack() && move.getPromotionPieceType() == null) return 0;
-        return gain - reply(to, -side);
+        try {
+            squares[from] = 0;
+            if (ep >= 0) squares[ep] = 0;
+            squares[to] = placed;
+            if (!safe(side)) return null;
+            if (!move.isAttack() && move.getPromotionPieceType() == null) return 0;
+            return gain - reply(to, -side);
+        } finally {
+            squares[from] = moving; squares[to] = victim;
+            if (ep >= 0) squares[ep] = epVictim;
+        }
     }
 
     private int reply(int target, int side) {
@@ -64,19 +80,17 @@ final class ExchangePosition {
             if (cost > bestValue || (cost == bestValue && promotion <= bestPromotion)) continue;
             squares[source] = 0;
             squares[target] = promotion == 0 ? piece : side * QUEEN;
-            boolean legal = safe(side);
-            squares[source] = piece;
-            squares[target] = victim;
+            boolean legal;
+            try { legal = safe(side); }
+            finally { squares[source] = piece; squares[target] = victim; }
             if (legal) { best = source; bestValue = cost; bestPromotion = promotion; }
         }
         if (best < 0) return 0;
         int piece = squares[best];
         squares[best] = 0;
         squares[target] = bestPromotion == 0 ? piece : side * QUEEN;
-        int score = Math.max(0, value(victim) + bestPromotion - reply(target, -side));
-        squares[best] = piece;
-        squares[target] = victim;
-        return score;
+        try { return Math.max(0, value(victim) + bestPromotion - reply(target, -side)); }
+        finally { squares[best] = piece; squares[target] = victim; }
     }
 
     private boolean safe(int side) {

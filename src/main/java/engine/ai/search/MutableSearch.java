@@ -10,7 +10,6 @@ import engine.ai.search.MutablePosition.Step;
 import engine.board.GameResult;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.IdentityHashMap;
@@ -74,6 +73,9 @@ final class MutableSearch {
         Node root;
         List<engine.board.Move> boundPv = List.of();
         final MutableOrdering quietMoves = new MutableOrdering(historyEnabled, counterEnabled);
+        final MutableMovePicker[] pickers = new MutableMovePicker[96];
+        ExchangePosition exchangeWorkspace;
+        Node exchangeBoard;
         long cacheHits, cacheCutoffs;
         final MutableTable table;
         final PawnStructureCache pawnCache = pawnCacheCapacity == 0 ? null : new PawnStructureCache(pawnCacheCapacity);
@@ -122,7 +124,12 @@ final class MutableSearch {
             java.util.function.Supplier<Integer> work = () -> {
                 check();
                 if (!transitions.apply(move).getMoveStatus().isDone()) return null;
-                return new ExchangePosition(move.board, this::check).estimate(move);
+                if (exchangeBoard != move.board) {
+                    if (exchangeWorkspace == null) exchangeWorkspace = new ExchangePosition(move.board, this::check);
+                    else exchangeWorkspace.reset(move.board);
+                    exchangeBoard = move.board;
+                }
+                return exchangeWorkspace.estimate(move);
             };
             return profiler == null ? work.get() : profiler.measure(SearchProfiler.Metric.SEE, work);
         }
@@ -392,58 +399,61 @@ final class MutableSearch {
             MutableTransitions transitions = new MutableTransitions(board, this::validate, reuseTransitions && exchangeEnabled);
             int legalIndex = 0;
             Step protectedCounter = options.lateReductions() ? quietMoves.counterMove(board, transitions::apply) : null;
-            for (Step move : orderedFull(board, preferred, ply, transitions)) {
-                check();
-                if (ply == 0 && !control.allowsCoordinate(move.coordinate())) continue;
-                var transition = transitions.apply(move);
-                if (!transition.getMoveStatus().isDone()) continue;
-                legalIndex++;
-                List<Step> hint = move.equals(preferred) ? previousPv : List.of();
-                Value child;
-                long rootStarted = nodes;
-                try {
-                    boolean reduced = options.lateReductions() && restrictedSearch == 0 && !move.equals(preferred)
-                            && !move.equals(protectedCounter) && quietMoves.killerPriority(move, ply) == 0
-                            && quietMoves.historyPriority(move) == 0
-                            && MutablePolicy.reduce(board, move, transition.getToBoard(), depth, ply, legalIndex, alpha, beta);
-                    if (reduced) {
-                        lmrProbes++;
-                        child = full(transition.getToBoard(), depth - 1 - engine.config.SearchPolicyConfig.LMR_REDUCTION,
-                                alpha, beta, ply + 1, List.of());
-                        if (white ? child.score() > alpha : child.score() < beta) {
-                            lmrResearches++;
-                            long retryStarted = nodes;
-                            try { child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint); }
-                            finally { lmrResearchNodes += nodes - retryStarted; }
-                            if (white ? child.score() > alpha : child.score() < beta) lmrAlphaImprovements++;
-                        }
-                    } else if (pvsEnabled && !line.isEmpty() && beta - alpha > 1) {
-                        pvsProbes++;
-                        child = full(transition.getToBoard(), depth - 1, white ? alpha : beta - 1,
-                                white ? alpha + 1 : beta, ply + 1, hint);
-                        if (child.score() > alpha && child.score() < beta) {
-                            pvsResearches++;
-                            long retryStarted = nodes;
-                            try { child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint); }
-                            finally { pvsResearchNodes += nodes - retryStarted; }
-                        }
-                    } else child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
-                } finally {
-                    if (profiler != null && ply == 0) profiler.rootCoordinate(depth, move.coordinate(), nodes - rootStarted);
-                }
-                if (white ? child.score() > best : child.score() < best) {
-                    best = child.score(); line = prepend(move, child.line());
-                }
-                if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
-                if (alpha >= beta) {
-                    mainMoveCutoffs++;
-                    if (legalIndex == 1) mainFirstMoveCutoffs++;
-                    if (restrictedSearch == 0 && !board.currentPlayer().isInCheck()) {
-                        quietMoves.recordCutoff(move, depth, ply);
+            MutableMovePicker picker = orderedFull(board, preferred, ply, transitions);
+            try {
+                for (Step move; (move = pick(picker)) != null;) {
+                    check();
+                    if (ply == 0 && !control.allowsCoordinate(move.coordinate())) continue;
+                    var transition = transitions.apply(move);
+                    if (!transition.getMoveStatus().isDone()) continue;
+                    legalIndex++;
+                    List<Step> hint = move.equals(preferred) ? previousPv : List.of();
+                    Value child;
+                    long rootStarted = nodes;
+                    try {
+                        boolean reduced = options.lateReductions() && restrictedSearch == 0 && !move.equals(preferred)
+                                && !move.equals(protectedCounter) && quietMoves.killerPriority(move, ply) == 0
+                                && quietMoves.historyPriority(move) == 0
+                                && MutablePolicy.reduce(board, move, transition.getToBoard(), depth, ply, legalIndex, alpha, beta);
+                        if (reduced) {
+                            lmrProbes++;
+                            child = full(transition.getToBoard(), depth - 1 - engine.config.SearchPolicyConfig.LMR_REDUCTION,
+                                    alpha, beta, ply + 1, List.of());
+                            if (white ? child.score() > alpha : child.score() < beta) {
+                                lmrResearches++;
+                                long retryStarted = nodes;
+                                try { child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint); }
+                                finally { lmrResearchNodes += nodes - retryStarted; }
+                                if (white ? child.score() > alpha : child.score() < beta) lmrAlphaImprovements++;
+                            }
+                        } else if (pvsEnabled && !line.isEmpty() && beta - alpha > 1) {
+                            pvsProbes++;
+                            child = full(transition.getToBoard(), depth - 1, white ? alpha : beta - 1,
+                                    white ? alpha + 1 : beta, ply + 1, hint);
+                            if (child.score() > alpha && child.score() < beta) {
+                                pvsResearches++;
+                                long retryStarted = nodes;
+                                try { child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint); }
+                                finally { pvsResearchNodes += nodes - retryStarted; }
+                            }
+                        } else child = full(transition.getToBoard(), depth - 1, alpha, beta, ply + 1, hint);
+                    } finally {
+                        if (profiler != null && ply == 0) profiler.rootCoordinate(depth, move.coordinate(), nodes - rootStarted);
                     }
-                    break;
+                    if (white ? child.score() > best : child.score() < best) {
+                        best = child.score(); line = prepend(move, child.line());
+                    }
+                    if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
+                    if (alpha >= beta) {
+                        mainMoveCutoffs++;
+                        if (legalIndex == 1) mainFirstMoveCutoffs++;
+                        if (restrictedSearch == 0 && !board.currentPlayer().isInCheck()) {
+                            quietMoves.recordCutoff(move, depth, ply);
+                        }
+                        break;
+                    }
                 }
-            }
+            } finally { picker.clear(); }
             if (cacheAllowed) {
                 var bound = best <= originalAlpha ? MutableTable.Bound.UPPER
                         : best >= originalBeta ? MutableTable.Bound.LOWER : MutableTable.Bound.EXACT;
@@ -490,32 +500,39 @@ final class MutableSearch {
                     && MutableChecks.allowsEvasionChecks(board);
             boolean allowCheck = ordinaryChecks || evasionChecks;
             boolean tacticalOnly = !checked && !queenThreat && !allowCheck;
-            List<Step> moves = profiler == null ? ordered(board, exchanges, tacticalOnly)
-                    : profiler.measure(SearchProfiler.Metric.ORDERING, () -> ordered(board, exchanges, tacticalOnly));
+            MutableMovePicker picker = picker(ply);
+            if (profiler == null) picker.prepare(board.currentPlayer().getLegalMoves(), null, false, tacticalOnly,
+                    move -> exchanges.getOrDefault(move, 0), move -> 0);
+            else profiler.measure(SearchProfiler.Metric.ORDERING, () -> {
+                picker.prepare(board.currentPlayer().getLegalMoves(), null, false, tacticalOnly, move -> exchanges.getOrDefault(move, 0), move -> 0);
+                return null;
+            });
             int legalIndex = 0;
-            for (Step move : moves) {
-                check();
-                boolean quietCheck = !checked && MutableOrdering.isQuiet(move);
-                if (quietCheck && !queenThreat && (!allowCheck || !MutableChecks.mightGiveCheck(move))) continue;
-                var transition = transitions.apply(move);
-                if (!transition.getMoveStatus().isDone()) continue;
-                if (quietCheck && !queenThreat && !transition.getToBoard().currentPlayer().isInCheck()) continue;
-                if (quietCheck && !queenThreat && !ordinaryChecks && evasionChecks
-                        && !fewEvasions(transition.getToBoard())) continue;
-                legalIndex++;
-                Value child = quiet(transition.getToBoard(), alpha, beta, ply + 1, remaining - 1, qply + 1,
-                        queenEvasions - (queenThreat ? 1 : 0), threatChecks - (quietCheck && !queenThreat && threatLine ? 1 : 0),
-                        threatLine || queenThreat);
-                if (white ? child.score() > best : child.score() < best) {
-                    best = child.score(); line = prepend(move, child.line());
+            try {
+                for (Step move; (move = pick(picker)) != null;) {
+                    check();
+                    boolean quietCheck = !checked && MutableOrdering.isQuiet(move);
+                    if (quietCheck && !queenThreat && (!allowCheck || !MutableChecks.mightGiveCheck(move))) continue;
+                    var transition = transitions.apply(move);
+                    if (!transition.getMoveStatus().isDone()) continue;
+                    if (quietCheck && !queenThreat && !transition.getToBoard().currentPlayer().isInCheck()) continue;
+                    if (quietCheck && !queenThreat && !ordinaryChecks && evasionChecks
+                            && !fewEvasions(transition.getToBoard())) continue;
+                    legalIndex++;
+                    Value child = quiet(transition.getToBoard(), alpha, beta, ply + 1, remaining - 1, qply + 1,
+                            queenEvasions - (queenThreat ? 1 : 0), threatChecks - (quietCheck && !queenThreat && threatLine ? 1 : 0),
+                            threatLine || queenThreat);
+                    if (white ? child.score() > best : child.score() < best) {
+                        best = child.score(); line = prepend(move, child.line());
+                    }
+                    if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
+                    if (alpha >= beta) {
+                        quietMoveCutoffs++;
+                        if (legalIndex == 1) quietFirstMoveCutoffs++;
+                        break;
+                    }
                 }
-                if (white) alpha = Math.max(alpha, best); else beta = Math.min(beta, best);
-                if (alpha >= beta) {
-                    quietMoveCutoffs++;
-                    if (legalIndex == 1) quietFirstMoveCutoffs++;
-                    break;
-                }
-            }
+            } finally { picker.clear(); }
             return new Value(best, line);
         }
 
@@ -525,13 +542,33 @@ final class MutableSearch {
             finally { if (pushed) child.owner.leave(child); }
         }
 
-        List<Step> orderedFull(Node board, Step preferred, int ply, MutableTransitions transitions) {
-            Map<Step, Integer> exchanges = exchangeScores(board, transitions);
+        MutableMovePicker picker(int ply) {
+            if (ply < 0 || ply >= pickers.length) throw new IllegalStateException("Search picker ply overflow");
+            if (pickers[ply] == null) pickers[ply] = new MutableMovePicker();
+            return pickers[ply];
+        }
+
+        Step pick(MutableMovePicker picker) {
+            return profiler == null ? picker.next() : profiler.measure(SearchProfiler.Metric.ORDERING, picker::next);
+        }
+
+        MutableMovePicker orderedFull(Node board, Step preferred, int ply, MutableTransitions transitions) {
             Step counter = quietMoves.counterMove(board, transitions::apply);
-            return profiler == null ? quietMoves.ordered(board, preferred, ply, move -> priority(move, null),
-                    move -> exchanges.getOrDefault(move, 0), counter)
-                    : profiler.measure(SearchProfiler.Metric.ORDERING, () -> quietMoves.ordered(board, preferred, ply,
-                            move -> priority(move, null), move -> exchanges.getOrDefault(move, 0), counter));
+            MutableMovePicker picker = picker(ply);
+            if (profiler == null) picker.prepare(board.currentPlayer().getLegalMoves(), preferred, true, false,
+                    move -> exchangeScore(move, transitions), move -> quietMoves.priority(move, ply, counter), true);
+            else profiler.measure(SearchProfiler.Metric.ORDERING, () -> {
+                picker.prepare(board.currentPlayer().getLegalMoves(), preferred, true, false,
+                        move -> exchangeScore(move, transitions), move -> quietMoves.priority(move, ply, counter), true);
+                return null;
+            });
+            return picker;
+        }
+
+        int exchangeScore(Step move, MutableTransitions transitions) {
+            if (!exchangeEnabled) return 0;
+            Integer score = exchange(move, transitions);
+            return score == null ? -1_000_000 : score;
         }
 
         Map<Step, Integer> exchangeScores(Node board, MutableTransitions transitions) {
@@ -552,20 +589,6 @@ final class MutableSearch {
         return List.copyOf(line);
     }
 
-    private static List<Step> ordered(Node board, Map<Step, Integer> exchanges, boolean tacticalOnly) {
-        var moves = board.currentPlayer().getLegalMoves().stream();
-        if (tacticalOnly) moves = moves.filter(move -> !MutableOrdering.isQuiet(move));
-        return moves
-                .sorted(Comparator.comparingInt((Step move) -> exchanges.getOrDefault(move, 0))
-                        .thenComparingInt(move -> priority(move, null)).reversed()).toList();
-    }
-
-    private static int priority(Step move, Step preferred) {
-        int score = move.equals(preferred) ? 1_000_000 : 0;
-        if (move.isAttack()) score += 10_000 + 10 * move.getAttackedPiece().getPieceValue() - move.getMovedPiece().getPieceValue();
-        if (move.promotion != null) score += 9_000 + move.getPromotionPieceType().getPieceValue();
-        return score;
-    }
     private static engine.board.Move bindMove(engine.board.Board board, Step step) {
         if (step == null) return engine.board.Move.MoveFactory.getNullMove();
         return engine.board.Move.MoveFactory.createMove(board, step.getCurrentCoordinate(), step.to,

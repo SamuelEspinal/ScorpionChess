@@ -38,6 +38,7 @@ class TestExchangeOccupancy {
                 if (move.isAttack() && move.getAttackedPiece().getPieceType() == Piece.PieceType.KING) continue;
                 if (!move.isCastlingMove()) assertEquals(board.currentPlayer().makeMove(move).getMoveStatus().isDone(), workspace.isLegal(move), before + " " + move);
                 assertEquals(BoardExchangeOracle.estimate(move), StaticExchangeEvaluator.estimate(move), before + " " + move);
+                if (!move.isCastlingMove()) assertEquals(BoardExchangeOracle.estimate(move), workspace.estimate(move), before + " reused " + move);
                 moves++;
             }
             if (board.currentPlayer().isInCheck()) {
@@ -63,6 +64,26 @@ class TestExchangeOccupancy {
             assertThrows(java.util.concurrent.CancellationException.class, () -> workspace.isLegal(special));
             for (Move move : board.currentPlayer().getLegalMoves()) {
                 assertEquals(board.currentPlayer().makeMove(move).getMoveStatus().isDone(), workspace.isLegal(move));
+            }
+        }
+    }
+
+    @Test void reusableExchangeEstimatesRestoreSpecialMovesAndRecaptureStacksAfterCancellation() {
+        for (String fen : List.of("3r3k/8/8/3pP3/8/8/8/7K w - d6 0 2",
+                "1rr4k/P7/8/8/8/8/8/7K w - - 0 1", "7k/8/8/8/8/8/p7/1RR4K b - - 0 1")) {
+            Board board = FenUtilities.createGameFromFEN(fen);
+            Move special = board.currentPlayer().getLegalMoves().stream().filter(m -> m.isEnPassant() || m.getPromotionPieceType() != null).findFirst().orElseThrow();
+            for (int stop = 1; stop < 30; stop++) {
+                final int threshold = stop; var calls = new java.util.concurrent.atomic.AtomicInteger();
+                ExchangePosition workspace = new ExchangePosition(board, () -> {
+                    if (calls.incrementAndGet() == threshold) throw new java.util.concurrent.CancellationException();
+                });
+                try { workspace.estimate(special); } catch (java.util.concurrent.CancellationException expected) { }
+                calls.set(1_000_000);
+                for (Move move : board.currentPlayer().getLegalMoves()) if (!move.isCastlingMove())
+                    assertEquals(BoardExchangeOracle.estimate(move), workspace.estimate(move), fen + " after stop " + threshold);
+                workspace.reset(Board.createStandardBoard()); workspace.reset(board);
+                assertEquals(BoardExchangeOracle.estimate(special), workspace.estimate(special));
             }
         }
     }

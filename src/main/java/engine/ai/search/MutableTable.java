@@ -25,13 +25,16 @@ final class MutableTable {
                     move.promotion != null ? move.promotion : Piece.PieceType.QUEEN);
         }
         Step bind(Node board) {
-            MutableTransition transition = makeTransition(board);
+            MutableTransition transition = makeTransition(board, false);
             return transition.getMoveStatus().isDone() ? transition.getTransitionMove() : null;
         }
         MutableTransition makeTransition(Node board) {
+            return makeTransition(board, true);
+        }
+        private MutableTransition makeTransition(Node board, boolean eager) {
             Step move = board.currentPlayer().getLegalMoves().stream().filter(m -> m.getCurrentCoordinate() == from && m.to == to
                     && (m.promotion == null || m.promotion == promotion)).findFirst().orElse(null);
-            Node child = move == null ? null : board.child(move);
+            Node child = move == null ? null : eager ? board.child(move) : board.searchChild(move);
             return new MutableTransition(board, child == null ? board : child, move,
                     child == null ? engine.board.Move.MoveStatus.ILLEGAL_MOVE : engine.board.Move.MoveStatus.DONE);
         }
